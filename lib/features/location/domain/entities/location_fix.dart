@@ -38,7 +38,9 @@ class LocationFix {
   String get accuracyLabel {
     if (isSimulated) return 'Ubicación simulada (±150 m)';
     if (accuracyMeters <= 0) return 'Precisión no reportada por el GPS';
-    return 'Precisión aproximada ±${accuracyMeters.round()} m';
+    final rounded = accuracyMeters.round();
+    if (isApproximate) return 'Precisión aproximada ±$rounded m';
+    return 'Precisión ±$rounded m';
   }
 
   String get formattedPrecision =>
