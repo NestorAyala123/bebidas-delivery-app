@@ -22,6 +22,15 @@ void main() {
       expect(low.formattedPrecision, contains('aproximada'));
     });
 
+    test('no marca como aproximada una lectura GPS precisa', () {
+      const precise = LocationFix(coordinates: origin, accuracyMeters: 18);
+      const imprecise = LocationFix(coordinates: origin, accuracyMeters: 220);
+
+      expect(precise.accuracyLabel, equals('Precisión ±18 m'));
+      expect(precise.accuracyLabel, isNot(contains('aproximada')));
+      expect(imprecise.accuracyLabel, contains('aproximada'));
+    });
+
     test('etiqueta lecturas simuladas sin margen reportado', () {
       const simulated = LocationFix(
         coordinates: origin,
@@ -48,6 +57,18 @@ void main() {
       expect(estimate.isApproximate, isTrue);
       expect(estimate.accuracyLabel, contains('220'));
       expect(estimate.suggestedFee, closeTo(2.70, 0.001));
+    });
+
+    test('etiqueta como precisa una lectura GPS de pocos metros', () {
+      final result = const CalcularDistanciaEntregaUseCase().fromDistance(
+        1.2,
+        accuracyMeters: 25,
+      );
+
+      final estimate = result.dataOrNull;
+      expect(estimate, isNotNull);
+      expect(estimate!.isApproximate, isFalse);
+      expect(estimate.accuracyLabel, equals('Precisión ±25 m'));
     });
 
     test('rechaza márgenes de precisión inválidos', () {

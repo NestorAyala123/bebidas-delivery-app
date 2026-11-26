@@ -87,5 +87,83 @@ void main() {
       expect(controller.manualAddress, equals('Av. Flavio Reyes, Manta'));
       expect(controller.nearbyStores, isNotEmpty);
     });
+
+    test('useManualLocation ignora una dirección vacía', () async {
+      await controller.useManualLocation('   ');
+
+      expect(controller.status, equals(LocationStatus.initial));
+      expect(controller.manualAddress, isNull);
+      expect(controller.nearbyStores, isEmpty);
+    });
+
+    test('loadCurrentLocation detecta el GPS apagado', () async {
+      repository.isServiceEnabled = false;
+
+      await controller.loadCurrentLocation();
+
+      expect(controller.status, equals(LocationStatus.serviceDisabled));
+      expect(controller.isServiceDisabled, isTrue);
+      expect(controller.errorMessage, contains('desactivado'));
+    });
+
+    test('simulateServiceDisabled limpia la ubicación y los comercios', () {
+      controller.simulateServiceDisabled();
+
+      expect(controller.status, equals(LocationStatus.serviceDisabled));
+      expect(controller.userPosition, isNull);
+      expect(controller.nearbyStores, isEmpty);
+    });
+
+    test('simulatePermissionPermanentlyDenied expone la bandera correcta', () {
+      controller.simulatePermissionPermanentlyDenied();
+
+      expect(controller.status, equals(LocationStatus.permissionPermanentlyDenied));
+      expect(controller.isPermissionPermanentlyDenied, isTrue);
+      expect(controller.isPermissionDenied, isTrue);
+    });
+
+    test('retryPermission recupera la ubicación cuando el usuario concede el permiso', () async {
+      repository.shouldGrantPermission = false;
+      await controller.loadCurrentLocation();
+      expect(controller.status, equals(LocationStatus.permissionDenied));
+
+      repository.shouldGrantPermission = true;
+      await controller.retryPermission();
+
+      expect(controller.status, equals(LocationStatus.success));
+      expect(controller.userPosition, isNotNull);
+      expect(controller.errorMessage, isNull);
+    });
+
+    test('updateSearchRadius filtra los comercios por radio', () async {
+      await controller.useSimulatedLocation();
+      final total = controller.nearbyStores.length;
+
+      await controller.updateSearchRadius(0.5);
+
+      expect(controller.searchRadiusKm, equals(0.5));
+      expect(controller.nearbyStores.length, lessThan(total));
+      expect(
+        controller.nearbyStores.every((store) => store.distanceKm <= 0.5),
+        isTrue,
+      );
+    });
+
+    test('setSearchQuery filtra por nombre, dirección o descripción', () async {
+      await controller.useSimulatedLocation();
+
+      controller.setSearchQuery('mini market');
+
+      expect(controller.filteredStores, isNotEmpty);
+      expect(
+        controller.filteredStores.every(
+          (store) => store.name.toLowerCase().contains('mini market'),
+        ),
+        isTrue,
+      );
+
+      controller.setSearchQuery('texto que no existe');
+      expect(controller.filteredStores, isEmpty);
+    });
   });
 }
