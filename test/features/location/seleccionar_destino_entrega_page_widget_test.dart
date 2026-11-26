@@ -148,4 +148,26 @@ void main() {
     expect(result!.receiverPhone, equals('0991234567'));
     expect(result!.coordinates, equals(initialDestination.coordinates));
   });
+
+  testWidgets('adapta los datos de contacto en una pantalla móvil estrecha', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(320, 568));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: SeleccionarDestinoEntregaPage(
+          originStoreCoordinates: originStore,
+          storeName: 'Licorera El Barril',
+          initialDestination: initialDestination,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('Quién recibe (Opcional)'), findsOneWidget);
+    expect(find.text('Teléfono contacto'), findsOneWidget);
+  });
 }
