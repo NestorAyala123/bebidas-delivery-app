@@ -155,6 +155,7 @@ class _PublicarFichaPageState extends State<PublicarFichaPage> {
               const SizedBox(height: 6),
               DropdownButtonFormField<EventServiceType>(
                 initialValue: _selectedType,
+                isExpanded: true,
                 decoration: InputDecoration(
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                   prefixIcon: const Icon(Icons.category),
@@ -163,23 +164,43 @@ class _PublicarFichaPageState extends State<PublicarFichaPage> {
                 items: const [
                   DropdownMenuItem(
                     value: EventServiceType.bartender,
-                    child: Text('Bartender / Coctelero'),
+                    child: Text(
+                      'Bartender / Coctelero',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                   DropdownMenuItem(
                     value: EventServiceType.iceAndCoolers,
-                    child: Text('Hielo y Enfriadores'),
+                    child: Text(
+                      'Hielo y Enfriadores',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                   DropdownMenuItem(
                     value: EventServiceType.soundAndDj,
-                    child: Text('Sonido y DJ'),
+                    child: Text(
+                      'Sonido y DJ',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                   DropdownMenuItem(
                     value: EventServiceType.customCocktailBar,
-                    child: Text('Barra de Cocteles Móvil'),
+                    child: Text(
+                      'Barra de Cocteles Móvil',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                   DropdownMenuItem(
                     value: EventServiceType.other,
-                    child: Text('Otro Servicio para Eventos'),
+                    child: Text(
+                      'Otro Servicio para Eventos',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
                 ],
                 onChanged: (val) {

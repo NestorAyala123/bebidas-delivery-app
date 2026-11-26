@@ -93,10 +93,9 @@ class DetalleFichaPage extends StatelessWidget {
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: Colors.green.withAlpha(60)),
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Column(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  const info = Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
@@ -108,16 +107,35 @@ class DetalleFichaPage extends StatelessWidget {
                         style: TextStyle(fontSize: 11, color: Colors.grey),
                       ),
                     ],
-                  ),
-                  Text(
+                  );
+                  final price = Text(
                     '\$${ficha.estimatedPrice.toStringAsFixed(2)}',
                     style: const TextStyle(
                       fontSize: 22,
                       fontWeight: FontWeight.bold,
                       color: Colors.green,
                     ),
-                  ),
-                ],
+                  );
+
+                  if (constraints.maxWidth < 360) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        info,
+                        const SizedBox(height: 8),
+                        price,
+                      ],
+                    );
+                  }
+                  return Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Expanded(child: info),
+                      const SizedBox(width: 8),
+                      price,
+                    ],
+                  );
+                },
               ),
             ),
             const SizedBox(height: 20),
@@ -194,45 +212,57 @@ class DetalleFichaPage extends StatelessWidget {
             const SizedBox(height: 24),
 
             // Botones de Acción
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Contactando a: ${ficha.contactPhone}'),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.call),
-                    label: const Text('Llamar'),
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final callButton = OutlinedButton.icon(
+                  onPressed: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Contactando a: ${ficha.contactPhone}'),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.call),
+                  label: const Text('Llamar'),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 14),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: ElevatedButton.icon(
-                    onPressed: () => ChatLauncher.open(
-                      context,
-                      counterpartId: ficha.providerId,
-                      counterpartName: 'Proveedor ${ficha.providerId}',
-                      role: ChatPeerRole.eventProvider,
-                      contextId: ficha.id,
-                      contextLabel: ficha.title,
-                    ),
-                    icon: const Icon(Icons.chat),
-                    label: const Text('Contactar Chat'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: colorScheme.primary,
-                      foregroundColor: colorScheme.onPrimary,
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
+                );
+                final chatButton = ElevatedButton.icon(
+                  onPressed: () => ChatLauncher.open(
+                    context,
+                    counterpartId: ficha.providerId,
+                    counterpartName: 'Proveedor ${ficha.providerId}',
+                    role: ChatPeerRole.eventProvider,
+                    contextId: ficha.id,
+                    contextLabel: ficha.title,
                   ),
-                ),
-              ],
+                  icon: const Icon(Icons.chat),
+                  label: const Text('Contactar Chat'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: colorScheme.primary,
+                    foregroundColor: colorScheme.onPrimary,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                );
+
+                if (constraints.maxWidth < 420) {
+                  return Column(
+                    children: [
+                      SizedBox(width: double.infinity, child: callButton),
+                      const SizedBox(height: 10),
+                      SizedBox(width: double.infinity, child: chatButton),
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(child: callButton),
+                    const SizedBox(width: 12),
+                    Expanded(child: chatButton),
+                  ],
+                );
+              },
             ),
           ],
         ),

@@ -509,9 +509,14 @@ class _SeleccionarDestinoEntregaPageState
                       children: [
                         Icon(Icons.touch_app, color: Colors.amber, size: 16),
                         SizedBox(width: 8),
-                        Text(
-                          'Toca en el mapa para ajustar el punto exacto',
-                          style: TextStyle(color: Colors.white, fontSize: 12),
+                        Expanded(
+                          child: Text(
+                            'Toca en el mapa para ajustar el punto exacto',
+                            textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: Colors.white, fontSize: 12),
+                          ),
                         ),
                       ],
                     ),
@@ -540,10 +545,9 @@ class _SeleccionarDestinoEntregaPageState
                           ),
                         ],
                       ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final estimateDetails = Row(
                             children: [
                               const Icon(
                                 Icons.two_wheeler,
@@ -551,38 +555,42 @@ class _SeleccionarDestinoEntregaPageState
                                 size: 20,
                               ),
                               const SizedBox(width: 8),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Distancia: ${_deliveryEstimate!.formattedDistance}',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                  Text(
-                                    'Tiempo aprox: ~${_deliveryEstimate!.estimatedMinutes} mins',
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      color: Colors.grey,
-                                    ),
-                                  ),
-                                  if (_deliveryEstimate!.accuracyMeters > 0)
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
                                     Text(
-                                      _deliveryEstimate!.accuracyLabel,
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        color: _deliveryEstimate!.isApproximate
-                                            ? Colors.orange.shade800
-                                            : Colors.grey,
+                                      'Distancia: ${_deliveryEstimate!.formattedDistance}',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 12,
                                       ),
                                     ),
-                                ],
+                                    Text(
+                                      'Tiempo aprox: ~${_deliveryEstimate!.estimatedMinutes} mins',
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        color: Colors.grey,
+                                      ),
+                                    ),
+                                    if (_deliveryEstimate!.accuracyMeters > 0)
+                                      Text(
+                                        _deliveryEstimate!.accuracyLabel,
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          color:
+                                              _deliveryEstimate!.isApproximate
+                                              ? Colors.orange.shade800
+                                              : Colors.grey,
+                                        ),
+                                      ),
+                                  ],
+                                ),
                               ),
                             ],
-                          ),
-                          Container(
+                          );
+                          final fee = Container(
                             padding: const EdgeInsets.symmetric(
                               horizontal: 10,
                               vertical: 4,
@@ -600,8 +608,28 @@ class _SeleccionarDestinoEntregaPageState
                                 color: Colors.green.shade800,
                               ),
                             ),
-                          ),
-                        ],
+                          );
+
+                          if (constraints.maxWidth < 350) {
+                            return Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                estimateDetails,
+                                const SizedBox(height: 6),
+                                fee,
+                              ],
+                            );
+                          }
+                          return Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(child: estimateDetails),
+                              const SizedBox(width: 8),
+                              fee,
+                            ],
+                          );
+                        },
                       ),
                     ),
                   ),
@@ -685,49 +713,60 @@ class _SeleccionarDestinoEntregaPageState
                       },
                     ),
                     const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: TextFormField(
-                            controller: _receiverNameController,
-                            decoration: InputDecoration(
-                              labelText: 'Quién recibe (Opcional)',
-                              hintText: 'Nombre de contacto',
-                              prefixIcon: const Icon(Icons.person_outline),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        final nameField = TextFormField(
+                          controller: _receiverNameController,
+                          decoration: InputDecoration(
+                            labelText: 'Quién recibe (Opcional)',
+                            hintText: 'Nombre de contacto',
+                            prefixIcon: const Icon(Icons.person_outline),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextFormField(
-                            controller: _receiverPhoneController,
-                            keyboardType: TextInputType.phone,
-                            decoration: InputDecoration(
-                              labelText: 'Teléfono contacto',
-                              hintText: '0991234567',
-                              prefixIcon: const Icon(Icons.phone_outlined),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
+                        );
+                        final phoneField = TextFormField(
+                          controller: _receiverPhoneController,
+                          keyboardType: TextInputType.phone,
+                          decoration: InputDecoration(
+                            labelText: 'Teléfono contacto',
+                            hintText: '0991234567',
+                            prefixIcon: const Icon(Icons.phone_outlined),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
                             ),
-                            validator: (val) {
-                              final phone = (val ?? '').trim();
-                              if (phone.isEmpty) return null;
-                              final digits = phone.replaceAll(
-                                RegExp(r'\D'),
-                                '',
-                              );
-                              if (digits.length < 7) {
-                                return 'Teléfono inválido';
-                              }
-                              return null;
-                            },
                           ),
-                        ),
-                      ],
+                          validator: (val) {
+                            final phone = (val ?? '').trim();
+                            if (phone.isEmpty) return null;
+                            final digits =
+                                phone.replaceAll(RegExp(r'\D'), '');
+                            if (digits.length < 7) {
+                              return 'Teléfono inválido';
+                            }
+                            return null;
+                          },
+                        );
+
+                        if (constraints.maxWidth < 420) {
+                          return Column(
+                            children: [
+                              nameField,
+                              const SizedBox(height: 12),
+                              phoneField,
+                            ],
+                          );
+                        }
+                        return Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Expanded(child: nameField),
+                            const SizedBox(width: 8),
+                            Expanded(child: phoneField),
+                          ],
+                        );
+                      },
                     ),
                     const SizedBox(height: 16),
                     SizedBox(
