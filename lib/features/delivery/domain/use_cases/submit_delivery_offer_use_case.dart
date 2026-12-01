@@ -30,6 +30,8 @@ class SubmitDeliveryOfferUseCase {
     String? offeredFareText,
     String? comment,
     DateTime? createdAt,
+    DateTime? expiresAt,
+    Duration? validityDuration,
   }) async {
     // 1. Autorización obligatoria (Etapa 4 / 5):
     if (driverIdentity == null) {
@@ -188,6 +190,13 @@ class SubmitDeliveryOfferUseCase {
         idGenerator?.call() ??
         'off-$deliveryRequestId-$effectiveDriverId-${DateTime.now().millisecondsSinceEpoch}';
 
+    final effectiveCreationTime = createdAt ?? DateTime.now();
+    final effectiveExpiresAt =
+        expiresAt ??
+        (validityDuration != null
+            ? effectiveCreationTime.add(validityDuration)
+            : null);
+
     final offer = DeliveryOffer(
       id: offerId,
       deliveryRequestId: deliveryRequestId,
@@ -197,7 +206,8 @@ class SubmitDeliveryOfferUseCase {
       offeredFareInCents: finalOfferedCents,
       comment: comment,
       status: OfferStatus.pending,
-      createdAt: createdAt ?? DateTime.now(),
+      createdAt: effectiveCreationTime,
+      expiresAt: effectiveExpiresAt,
     );
 
     // 6. Persistir en el repositorio

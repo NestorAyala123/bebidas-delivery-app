@@ -12,6 +12,8 @@ import '../../domain/use_cases/get_pending_delivery_requests_use_case.dart';
 import '../../domain/use_cases/reject_delivery_offer_use_case.dart';
 import '../../domain/use_cases/set_driver_availability_use_case.dart';
 import '../../domain/use_cases/submit_delivery_offer_use_case.dart';
+import '../../domain/use_cases/update_delivery_status_use_case.dart';
+import '../../domain/use_cases/adjust_customer_delivery_offer_use_case.dart';
 import '../utils/delivery_formatters.dart';
 import '../widgets/delivery_status_chip.dart';
 import 'delivery_history_page.dart';
@@ -34,6 +36,8 @@ class DeliveryOffersPage extends StatefulWidget {
   final AcceptDeliveryOfferUseCase? acceptOfferUseCase;
   final RejectDeliveryOfferUseCase? rejectOfferUseCase;
   final GetDeliveryHistoryUseCase? getDeliveryHistoryUseCase;
+  final UpdateDeliveryStatusUseCase? updateDeliveryStatusUseCase;
+  final AdjustCustomerDeliveryOfferUseCase? adjustCustomerOfferUseCase;
 
   const DeliveryOffersPage({
     super.key,
@@ -44,6 +48,8 @@ class DeliveryOffersPage extends StatefulWidget {
     this.acceptOfferUseCase,
     this.rejectOfferUseCase,
     this.getDeliveryHistoryUseCase,
+    this.updateDeliveryStatusUseCase,
+    this.adjustCustomerOfferUseCase,
   });
 
   @override
@@ -152,6 +158,8 @@ class _DeliveryOffersPageState extends State<DeliveryOffersPage> {
           submitOfferUseCase: widget.submitOfferUseCase,
           acceptOfferUseCase: widget.acceptOfferUseCase,
           rejectOfferUseCase: widget.rejectOfferUseCase,
+          updateDeliveryStatusUseCase: widget.updateDeliveryStatusUseCase,
+          adjustCustomerOfferUseCase: widget.adjustCustomerOfferUseCase,
         ),
       ),
     );
@@ -173,6 +181,8 @@ class _DeliveryOffersPageState extends State<DeliveryOffersPage> {
           submitOfferUseCase: widget.submitOfferUseCase,
           acceptOfferUseCase: widget.acceptOfferUseCase,
           rejectOfferUseCase: widget.rejectOfferUseCase,
+          updateDeliveryStatusUseCase: widget.updateDeliveryStatusUseCase,
+          adjustCustomerOfferUseCase: widget.adjustCustomerOfferUseCase,
         ),
       ),
     );

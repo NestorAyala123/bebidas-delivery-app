@@ -28,6 +28,7 @@ class DeliveryOffer {
   final OfferStatus status;
   final DateTime createdAt;
   final DateTime? respondedAt;
+  final DateTime? expiresAt;
 
   DeliveryOffer({
     required this.id,
@@ -40,6 +41,7 @@ class DeliveryOffer {
     this.status = OfferStatus.pending,
     required this.createdAt,
     this.respondedAt,
+    this.expiresAt,
   }) {
     if (id.trim().isEmpty) {
       throw const DomainException('El id de la oferta no puede estar vacío.');
@@ -82,6 +84,11 @@ class DeliveryOffer {
         'La fecha de respuesta no puede ser anterior a la fecha de creación.',
       );
     }
+    if (expiresAt != null && expiresAt!.isBefore(createdAt)) {
+      throw const DomainException(
+        'La fecha de expiración no puede ser anterior a la fecha de creación.',
+      );
+    }
   }
 
   /// Factory para construir una oferta a partir de valores double heredados,
@@ -97,6 +104,7 @@ class DeliveryOffer {
     OfferStatus status = OfferStatus.pending,
     required DateTime createdAt,
     DateTime? respondedAt,
+    DateTime? expiresAt,
   }) {
     return DeliveryOffer(
       id: id,
@@ -112,6 +120,7 @@ class DeliveryOffer {
       status: status,
       createdAt: createdAt,
       respondedAt: respondedAt,
+      expiresAt: expiresAt,
     );
   }
 
@@ -128,6 +137,7 @@ class DeliveryOffer {
     OfferStatus status = OfferStatus.pending,
     required DateTime createdAt,
     DateTime? respondedAt,
+    DateTime? expiresAt,
   }) {
     final offeredCents = parseTextToCents(
       offeredFareText,
@@ -144,6 +154,7 @@ class DeliveryOffer {
       status: status,
       createdAt: createdAt,
       respondedAt: respondedAt,
+      expiresAt: expiresAt,
     );
   }
 
@@ -250,6 +261,17 @@ class DeliveryOffer {
   /// Indica si la oferta fue descartada.
   bool get isDiscarded => status == OfferStatus.discarded;
 
+  /// Indica si la oferta tiene estado expirado.
+  bool get isExpiredStatus => status == OfferStatus.expired;
+
+  /// Determina si la oferta ha expirado comparando [expiresAt] con la fecha actual o inyectada [currentTime].
+  bool isExpired([DateTime? currentTime]) {
+    if (status == OfferStatus.expired) return true;
+    if (expiresAt == null) return false;
+    final now = currentTime ?? DateTime.now();
+    return now.isAfter(expiresAt!);
+  }
+
   /// Transiciona la oferta al estado [newStatus] validando las reglas terminales.
   DeliveryOffer transitionTo(OfferStatus newStatus, {DateTime? respondedAt}) {
     if (!status.canTransitionTo(newStatus)) {
@@ -276,6 +298,10 @@ class DeliveryOffer {
   DeliveryOffer discard({DateTime? respondedAt}) =>
       transitionTo(OfferStatus.discarded, respondedAt: respondedAt);
 
+  /// Marca la oferta como expirada.
+  DeliveryOffer expire({DateTime? respondedAt}) =>
+      transitionTo(OfferStatus.expired, respondedAt: respondedAt);
+
   /// Crea una copia inmutable con campos modificados.
   DeliveryOffer copyWith({
     String? id,
@@ -288,6 +314,7 @@ class DeliveryOffer {
     OfferStatus? status,
     DateTime? createdAt,
     DateTime? respondedAt,
+    DateTime? expiresAt,
   }) {
     return DeliveryOffer(
       id: id ?? this.id,
@@ -300,6 +327,7 @@ class DeliveryOffer {
       status: status ?? this.status,
       createdAt: createdAt ?? this.createdAt,
       respondedAt: respondedAt ?? this.respondedAt,
+      expiresAt: expiresAt ?? this.expiresAt,
     );
   }
 }

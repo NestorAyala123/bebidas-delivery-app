@@ -225,8 +225,49 @@ class MockDeliveryRepository implements DeliveryRepository {
               .toList()) {
         _offers[offer.id] = offer.discard(respondedAt: now);
       }
+      if (request.assignedDriverId != null) {
+        final driverId = request.assignedDriverId!;
+        _driverStatuses[driverId] = DriverStatus.available;
+        final driver = _drivers[driverId];
+        if (driver != null) {
+          _drivers[driverId] = driver.copyWithStatus(DriverStatus.available);
+        }
+      }
+    } else if (status == DeliveryStatus.delivered &&
+        request.assignedDriverId != null) {
+      final driverId = request.assignedDriverId!;
+      _driverStatuses[driverId] = DriverStatus.available;
+      final driver = _drivers[driverId];
+      if (driver != null) {
+        _drivers[driverId] = driver.copyWithStatus(DriverStatus.available);
+      }
     }
     return const Success(null);
+  }
+
+  @override
+  Future<Result<DeliveryRequest, Failure>> updateCustomerOffer({
+    required String deliveryRequestId,
+    required double newOffer,
+  }) async {
+    await _simulateLatency();
+    final request = _requests[deliveryRequestId];
+    if (request == null) {
+      return FailureResult(
+        NotFoundFailure('Solicitud no encontrada con id: $deliveryRequestId'),
+      );
+    }
+    if (request.status != DeliveryStatus.pendingOffer ||
+        request.assignedDriverId != null) {
+      return const FailureResult(
+        BusinessRuleFailure(
+          'Solo se puede ajustar la oferta en solicitudes pendientes sin repartidor asignado.',
+        ),
+      );
+    }
+    final updated = request.copyWithInitialCustomerOffer(newOffer);
+    _requests[deliveryRequestId] = updated;
+    return Success(updated);
   }
 
   @override
@@ -475,6 +516,18 @@ class MockDeliveryRepository implements DeliveryRepository {
       return const FailureResult(
         BusinessRuleFailure(
           'La solicitud ya cuenta con un repartidor asignado.',
+        ),
+      );
+    }
+
+    // Precondición 1.5: Vigencia temporal de la oferta (no expirada)
+    if (offer.isExpired(respondedAt)) {
+      _offers[offer.id] = offer.expire(
+        respondedAt: respondedAt ?? DateTime.now(),
+      );
+      return const FailureResult(
+        BusinessRuleFailure(
+          'RN-OFFER-09: La oferta ha expirado y no puede ser aceptada.',
         ),
       );
     }

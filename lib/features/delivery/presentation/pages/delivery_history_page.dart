@@ -11,6 +11,8 @@ import '../../domain/use_cases/get_delivery_rating_use_case.dart';
 import '../../domain/use_cases/register_delivery_rating_use_case.dart';
 import '../../domain/use_cases/reject_delivery_offer_use_case.dart';
 import '../../domain/use_cases/submit_delivery_offer_use_case.dart';
+import '../../domain/use_cases/update_delivery_status_use_case.dart';
+import '../../domain/use_cases/adjust_customer_delivery_offer_use_case.dart';
 import '../utils/delivery_formatters.dart';
 import '../widgets/delivery_status_chip.dart';
 import 'delivery_request_detail_page.dart';
@@ -33,6 +35,8 @@ class DeliveryHistoryPage extends StatefulWidget {
   final RejectDeliveryOfferUseCase? rejectOfferUseCase;
   final GetDeliveryRatingUseCase? getDeliveryRatingUseCase;
   final RegisterDeliveryRatingUseCase? registerDeliveryRatingUseCase;
+  final UpdateDeliveryStatusUseCase? updateDeliveryStatusUseCase;
+  final AdjustCustomerDeliveryOfferUseCase? adjustCustomerOfferUseCase;
 
   const DeliveryHistoryPage({
     super.key,
@@ -44,6 +48,8 @@ class DeliveryHistoryPage extends StatefulWidget {
     this.rejectOfferUseCase,
     this.getDeliveryRatingUseCase,
     this.registerDeliveryRatingUseCase,
+    this.updateDeliveryStatusUseCase,
+    this.adjustCustomerOfferUseCase,
   });
 
   @override
@@ -101,6 +107,8 @@ class _DeliveryHistoryPageState extends State<DeliveryHistoryPage> {
           rejectOfferUseCase: widget.rejectOfferUseCase,
           getDeliveryRatingUseCase: widget.getDeliveryRatingUseCase,
           registerDeliveryRatingUseCase: widget.registerDeliveryRatingUseCase,
+          updateDeliveryStatusUseCase: widget.updateDeliveryStatusUseCase,
+          adjustCustomerOfferUseCase: widget.adjustCustomerOfferUseCase,
         ),
       ),
     );

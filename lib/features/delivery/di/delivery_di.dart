@@ -13,6 +13,8 @@ import '../domain/use_cases/register_delivery_rating_use_case.dart';
 import '../domain/use_cases/reject_delivery_offer_use_case.dart';
 import '../domain/use_cases/set_driver_availability_use_case.dart';
 import '../domain/use_cases/submit_delivery_offer_use_case.dart';
+import '../domain/use_cases/update_delivery_status_use_case.dart';
+import '../domain/use_cases/adjust_customer_delivery_offer_use_case.dart';
 import '../infrastructure/repositories/mock_delivery_repository.dart';
 
 /// Módulo de inyección de dependencias del feature Delivery.
@@ -109,6 +111,20 @@ class DeliveryDi implements FeatureDiModule {
     if (!locator.isRegistered<SetDriverAvailabilityUseCase>()) {
       locator.registerFactory<SetDriverAvailabilityUseCase>(
         () => SetDriverAvailabilityUseCase(locator.get<DeliveryRepository>()),
+      );
+    }
+
+    if (!locator.isRegistered<UpdateDeliveryStatusUseCase>()) {
+      locator.registerFactory<UpdateDeliveryStatusUseCase>(
+        () => UpdateDeliveryStatusUseCase(locator.get<DeliveryRepository>()),
+      );
+    }
+
+    if (!locator.isRegistered<AdjustCustomerDeliveryOfferUseCase>()) {
+      locator.registerFactory<AdjustCustomerDeliveryOfferUseCase>(
+        () => AdjustCustomerDeliveryOfferUseCase(
+          locator.get<DeliveryRepository>(),
+        ),
       );
     }
   }
