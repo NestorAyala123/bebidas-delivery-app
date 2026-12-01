@@ -20,7 +20,9 @@ class DeliveryEstimate {
 
   String get accuracyLabel {
     if (accuracyMeters <= 0) return 'Precisión no reportada';
-    return 'Precisión aproximada ±${accuracyMeters.round()} m';
+    final rounded = accuracyMeters.round();
+    if (isApproximate) return 'Precisión aproximada ±$rounded m';
+    return 'Precisión ±$rounded m';
   }
 
   String get formattedDistance {

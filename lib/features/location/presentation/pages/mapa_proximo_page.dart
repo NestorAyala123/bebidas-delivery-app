@@ -662,51 +662,54 @@ class _MapaProximoPageState extends State<MapaProximoPage> {
                 ],
               ),
 
-              // Chip con las coordenadas actuales
+              // Chips superiores: coordenadas y contador de comercios.
+              // Se comparten el ancho disponible para evitar solapamientos
+              // en pantallas estrechas (320 px).
               Positioned(
                 top: 12,
                 left: 12,
-                child: _CoordinatesChip(coordinates: userPos),
-              ),
-
-              // Contador de comercios detectados
-              Positioned(
-                top: 12,
                 right: 12,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: const [
-                      BoxShadow(
-                        color: Colors.black26,
-                        blurRadius: 4,
-                        offset: Offset(0, 2),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Flexible(child: _CoordinatesChip(coordinates: userPos)),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
                       ),
-                    ],
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        Icons.storefront,
-                        size: 16,
-                        color: Colors.deepOrange,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Colors.black26,
+                            blurRadius: 4,
+                            offset: Offset(0, 2),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '${_controller.nearbyStores.length} tiendas',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                        ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.storefront,
+                            size: 16,
+                            color: Colors.deepOrange,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${_controller.nearbyStores.length} tiendas',
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -722,18 +725,27 @@ class _MapaProximoPageState extends State<MapaProximoPage> {
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'Comercios en tu zona',
-                      style: Theme.of(context).textTheme.titleMedium
-                          ?.copyWith(fontWeight: FontWeight.bold),
+                    Expanded(
+                      child: Text(
+                        'Comercios en tu zona',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.bold),
+                      ),
                     ),
-                    Text(
-                      'Calculado por Haversine',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: Colors.grey.shade600,
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'Calculado por Haversine',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.end,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: Colors.grey.shade600,
+                        ),
                       ),
                     ),
                   ],
@@ -807,10 +819,10 @@ class _MapaProximoPageState extends State<MapaProximoPage> {
                         ),
                       )
                     : ListView.separated(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 4,
-                        ),
+                        // Deja espacio inferior para que el último comercio
+                        // pueda desplazarse por encima del FAB "Mi ubicación"
+                        // en pantallas pequeñas (320 x 568).
+                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 88),
                         itemCount: _controller.filteredStores.length,
                         separatorBuilder: (context, index) =>
                             const Divider(height: 1),
@@ -839,6 +851,8 @@ class _MapaProximoPageState extends State<MapaProximoPage> {
                                 Expanded(
                                   child: Text(
                                     store.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       fontWeight: FontWeight.w600,
                                     ),
@@ -921,194 +935,204 @@ class _MapaProximoPageState extends State<MapaProximoPage> {
   void _showStoreModal(BuildContext context, NearbyStore store) {
     showModalBottomSheet(
       context: context,
+      // Permite que la hoja use toda la altura disponible y su contenido
+      // pueda desplazarse en pantallas pequeñas (320 x 568) o con texto
+      // ampliado, en lugar de desbordarse verticalmente.
+      isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
       builder: (ctx) {
-        return Padding(
-          padding: const EdgeInsets.all(20.0),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  CircleAvatar(
-                    backgroundColor: store.isOpen
-                        ? Colors.deepOrange
-                        : Colors.grey,
-                    foregroundColor: Colors.white,
-                    child: const Icon(Icons.storefront),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                store.name,
-                                style: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: store.isOpen
-                                    ? Colors.green.shade50
-                                    : Colors.red.shade50,
-                                border: Border.all(
-                                  color: store.isOpen
-                                      ? Colors.green
-                                      : Colors.red,
-                                ),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Text(
-                                store.isOpen ? 'Abierto' : 'Cerrado',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: store.isOpen
-                                      ? Colors.green.shade800
-                                      : Colors.red.shade800,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        Text(
-                          'Distancia: ${store.distanceKm.toStringAsFixed(2)} km (${store.formattedDistance})',
-                          style: const TextStyle(color: Colors.grey),
-                        ),
-                      ],
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    CircleAvatar(
+                      backgroundColor: store.isOpen
+                          ? Colors.deepOrange
+                          : Colors.grey,
+                      foregroundColor: Colors.white,
+                      child: const Icon(Icons.storefront),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              if (store.description.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8.0),
-                  child: Text(
-                    store.description,
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontStyle: FontStyle.italic,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  store.name,
+                                  style: const TextStyle(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: store.isOpen
+                                      ? Colors.green.shade50
+                                      : Colors.red.shade50,
+                                  border: Border.all(
+                                    color: store.isOpen
+                                        ? Colors.green
+                                        : Colors.red,
+                                  ),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Text(
+                                  store.isOpen ? 'Abierto' : 'Cerrado',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.bold,
+                                    color: store.isOpen
+                                        ? Colors.green.shade800
+                                        : Colors.red.shade800,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          Text(
+                            'Distancia: ${store.distanceKm.toStringAsFixed(2)} km (${store.formattedDistance})',
+                            style: const TextStyle(color: Colors.grey),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
+                  ],
                 ),
-              Row(
-                children: [
-                  const Icon(
-                    Icons.location_on_outlined,
-                    size: 16,
-                    color: Colors.grey,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
+                const SizedBox(height: 12),
+                if (store.description.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8.0),
                     child: Text(
-                      store.address,
-                      style: const TextStyle(fontSize: 13),
+                      store.description,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontStyle: FontStyle.italic,
+                      ),
                     ),
                   ),
-                ],
-              ),
-              const SizedBox(height: 4),
-              Row(
-                children: [
-                  const Icon(Icons.access_time, size: 16, color: Colors.grey),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Horario: ${store.openingHours}',
-                    style: const TextStyle(fontSize: 13),
-                  ),
-                ],
-              ),
-              if (store.phone.isNotEmpty) ...[
-                const SizedBox(height: 4),
                 Row(
                   children: [
                     const Icon(
-                      Icons.phone_outlined,
+                      Icons.location_on_outlined,
                       size: 16,
                       color: Colors.grey,
                     ),
                     const SizedBox(width: 6),
-                    Text(
-                      'Tel: ${store.phone}',
-                      style: const TextStyle(fontSize: 13),
+                    Expanded(
+                      child: Text(
+                        store.address,
+                        style: const TextStyle(fontSize: 13),
+                      ),
                     ),
                   ],
                 ),
-              ],
-              const SizedBox(height: 12),
-              // Modalidades de entrega (RN02)
-              Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                children: [
-                  if (store.hasOwnDelivery)
-                    _DeliveryBadge(
-                      label: 'Delivery Propio',
-                      icon: Icons.two_wheeler,
-                      color: Colors.blue.shade700,
-                    ),
-                  if (store.allowsExternalDelivery)
-                    _DeliveryBadge(
-                      label: 'Repartidor Externo',
-                      icon: Icons.delivery_dining,
-                      color: Colors.orange.shade800,
-                    ),
-                  if (store.allowsPickup)
-                    _DeliveryBadge(
-                      label: 'Retiro en Tienda',
-                      icon: Icons.store,
-                      color: Colors.purple.shade700,
-                    ),
-                ],
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('Comercio seleccionado: ${store.name}'),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    const Icon(Icons.access_time, size: 16, color: Colors.grey),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'Horario: ${store.openingHours}',
+                        style: const TextStyle(fontSize: 13),
                       ),
-                    );
-                  },
-                  icon: const Icon(Icons.shopping_bag_outlined),
-                  label: const Text('Ver Catálogo de Bebidas'),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    ChatLauncher.openStoreChat(
-                      context,
-                      storeId: store.id,
-                      storeName: store.name,
-                    );
-                  },
-                  icon: const Icon(Icons.chat_bubble_outline),
-                  label: const Text('Chatear con el comercio'),
+                if (store.phone.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.phone_outlined,
+                        size: 16,
+                        color: Colors.grey,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Tel: ${store.phone}',
+                          style: const TextStyle(fontSize: 13),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 12),
+                // Modalidades de entrega (RN02)
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    if (store.hasOwnDelivery)
+                      _DeliveryBadge(
+                        label: 'Delivery Propio',
+                        icon: Icons.two_wheeler,
+                        color: Colors.blue.shade700,
+                      ),
+                    if (store.allowsExternalDelivery)
+                      _DeliveryBadge(
+                        label: 'Repartidor Externo',
+                        icon: Icons.delivery_dining,
+                        color: Colors.orange.shade800,
+                      ),
+                    if (store.allowsPickup)
+                      _DeliveryBadge(
+                        label: 'Retiro en Tienda',
+                        icon: Icons.store,
+                        color: Colors.purple.shade700,
+                      ),
+                  ],
                 ),
-              ),
-            ],
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('Comercio seleccionado: ${store.name}'),
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.shopping_bag_outlined),
+                    label: const Text('Ver Catálogo de Bebidas'),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      ChatLauncher.openStoreChat(
+                        context,
+                        storeId: store.id,
+                        storeName: store.name,
+                      );
+                    },
+                    icon: const Icon(Icons.chat_bubble_outline),
+                    label: const Text('Chatear con el comercio'),
+                  ),
+                ),
+              ],
+            ),
           ),
         );
       },
@@ -1284,9 +1308,14 @@ class _CoordinatesChip extends StatelessWidget {
         children: [
           const Icon(Icons.gps_fixed, color: Colors.lightGreenAccent, size: 12),
           const SizedBox(width: 6),
-          Text(
-            'Lat: ${coordinates.latitude.toStringAsFixed(4)}, Lng: ${coordinates.longitude.toStringAsFixed(4)}',
-            style: const TextStyle(color: Colors.white, fontSize: 11),
+          Flexible(
+            child: Text(
+              'Lat: ${coordinates.latitude.toStringAsFixed(4)}, '
+              'Lng: ${coordinates.longitude.toStringAsFixed(4)}',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white, fontSize: 11),
+            ),
           ),
         ],
       ),

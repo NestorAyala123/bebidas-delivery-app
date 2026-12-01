@@ -116,6 +116,29 @@ La Semana 5 conecta los módulos ya existentes en un flujo de compra y entrega c
 * La pantalla de destino muestra la precisión reportada y ofrece fallback manual ante timeout o falta de señal.
 * Las fichas y consultas de servicios de eventos abren un chat real con el proveedor, con mensaje inicial contextual.
 
+### 🧭 Semana 6 | Estabilización: Ubicación y Servicios (Adriano)
+* Permisos GPS verificados: `ACCESS_FINE_LOCATION`/`ACCESS_COARSE_LOCATION` en Android y descripciones de ubicación en iOS.
+* Se probaron concesión, denegación inicial, denegación permanente, GPS apagado y timeout; cada estado ofrece una acción compatible (reintentar, abrir ajustes, dirección manual o modo simulado).
+* Las distancias usan Haversine, se ordenan y filtran por radio, y las tarifas se muestran como referencia. El margen de precisión se conserva en las estimaciones y una lectura precisa ya no se marca como aproximada.
+* Los mapas usan OpenStreetMap con Flutter Map, marcadores de usuario/comercios y datos simulados cuando el GPS no está disponible.
+* Interfaz revisada en anchos de 320, 360, 390 y 414 px: campos de contacto y tarjetas de estimación se apilan, los chips del mapa comparten el ancho disponible y los textos largos usan elipsis.
+* Servicios de eventos verificados: listado con filtros, detalle de ficha, formulario de consulta, seguimiento y chat con el proveedor.
+
+#### Evidencias de la Semana 6
+* `test/features/location/responsive_location_pages_test.dart` — mapa y destino en 320/360/390/414 px.
+* `test/features/event_services/responsive_event_pages_test.dart` — listado, detalle, consulta, seguimiento y publicación en tamaños de móvil.
+* `test/features/location/geolocator_location_repository_test.dart` — permisos reales del plugin, GPS apagado y timeout.
+* `test/features/location/location_map_controller_test.dart` — estados de permiso, GPS apagado, timeout, reintento y filtros.
+* `test/features/location/location_precision_test.dart` — precisión GPS y etiquetas de distancia.
+* Documento completo: [`docs/SEMANA_6_ADRIANO.md`](docs/SEMANA_6_ADRIANO.md).
+
+#### Limitaciones conocidas
+* El mapa no incluye navegación turn-by-turn ni geocodificación inversa en tiempo real.
+* Los comercios cercanos son datos locales de demostración, no resultados de una API pública.
+* La dirección manual usa coordenadas de referencia y no convierte automáticamente la dirección escrita en una ubicación exacta.
+* Las rutas y tiempos son estimaciones sin tráfico, cierres viales ni validación real de calles.
+* La tarifa es referencial y la ubicación se solicita solo en primer plano.
+
 ### 🤝 Negociación de ofertas y cierre de entrega
 * El cliente propone una tarifa y el sistema calcula la tarifa referencial por distancia.
 * Los repartidores envían ofertas y contraofertas; la pantalla compara monto, repartidor y estado.
@@ -226,7 +249,7 @@ flutter test
 flutter analyze
 ```
 
-### Cobertura de pruebas (Semanas 2 y 5):
+### Cobertura de pruebas (Semanas 2, 5 y 6):
 - ✅ `test/features/orders/order_business_rules_test.dart` (RN01, RN07, RN08)
 - ✅ `test/features/products/pricing_rules_test.dart` (RN04)
 - ✅ `test/features/returnable_containers/returnable_container_test.dart` (RN05)
@@ -251,9 +274,12 @@ flutter analyze
 - ✅ `test/features/orders/order_flow_service_test.dart` (Modalidades, pago, estados y alternativas sin repartidores)
 - ✅ `test/features/orders/order_flow_controller_test.dart` (Checkout y resolución de ausencia de repartidores)
 - ✅ `test/features/location/location_precision_test.dart` (Margen GPS y estimaciones aproximadas)
+- ✅ `test/features/location/geolocator_location_repository_test.dart` (Permisos, GPS apagado y timeout del plugin real)
 - ✅ `test/features/location/seleccionar_destino_entrega_page_widget_test.dart` (Destino, precisión y fallback manual)
+- ✅ `test/features/location/responsive_location_pages_test.dart` (Mapa y destino en 320/360/390/414 px)
 - ✅ `test/features/event_services/event_services_chat_link_test.dart` (Chat real con el proveedor desde la ficha)
 - ✅ `test/features/event_services/mis_consultas_page_widget_test.dart` (Consulta y chat desde la bandeja de eventos)
+- ✅ `test/features/event_services/responsive_event_pages_test.dart` (Pantallas de eventos en tamaños de móvil)
 - ✅ `test/features/delivery_offers/delivery_negotiation_domain_test.dart` (Comparación de ofertas, estados y selección única)
 - ✅ `test/features/delivery_offers/delivery_negotiation_controller_test.dart` (Propuesta, selección, cancelación, historial y calificación)
 - ✅ `test/features/delivery_offers/negociacion_entrega_page_widget_test.dart` (Dos ofertas, una asignación y cierre de la otra)

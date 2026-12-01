@@ -49,6 +49,10 @@ dev_dependencies:
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
 
+  # Permite simular la plataforma de geolocalización en las pruebas del
+  # módulo de ubicación (permisos, GPS apagado y timeout).
+  geolocator_platform_interface: ^4.4.0
+
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
 
