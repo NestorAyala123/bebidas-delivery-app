@@ -33,6 +33,11 @@ class InMemoryOrderRepository implements OrderRepository {
 
   @override
   Future<Result<Order, Failure>> createOrder(Order order) async {
+    if (_orders.containsKey(order.id)) {
+      return const FailureResult(
+        BusinessRuleFailure('Ya existe un pedido con este identificador.'),
+      );
+    }
     _orders[order.id] = order;
     return Success(order);
   }
@@ -78,6 +83,11 @@ class InMemoryOrderRepository implements OrderRepository {
     if (order.storeId != storeId.trim()) {
       return const FailureResult(
         UnauthorizedFailure('No autorizado para gestionar este pedido.'),
+      );
+    }
+    if (reason.trim().isEmpty) {
+      return const FailureResult(
+        ValidationFailure('Debe indicar el motivo del rechazo.'),
       );
     }
     try {

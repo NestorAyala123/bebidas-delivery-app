@@ -55,6 +55,10 @@ class Order {
                ? DeliveryMode.ownDelivery
                : DeliveryMode.externalDriver),
        assert(items.length > 0, 'Un pedido debe tener al menos un item'),
+       assert(
+         missingContainersFee >= 0,
+         'El cargo por envases faltantes no puede ser negativo',
+       ),
        assert(deliveryFee >= 0, 'El costo de envío no puede ser negativo');
 
   /// Subtotal calculated from frozen prices
@@ -102,10 +106,10 @@ class Order {
       );
     }
 
-    final timestamp = changedAt ?? DateTime.now();
-
-    final history = List<OrderStatusChange>.of(timeline)
-      ..add(OrderStatusChange(status: newStatus, changedAt: timestamp));
+    final effectiveChangedAt = changedAt ?? DateTime.now();
+    final history = List<OrderStatusChange>.of(
+      timeline,
+    )..add(OrderStatusChange(status: newStatus, changedAt: effectiveChangedAt));
 
     return Order(
       id: id,
@@ -121,7 +125,7 @@ class Order {
       deliveryFee: deliveryFee,
       createdAt: createdAt,
       confirmedAt: newStatus == OrderStatus.confirmed
-          ? (confirmedAt ?? timestamp)
+          ? (confirmedAt ?? effectiveChangedAt)
           : this.confirmedAt,
       rejectionReason: newStatus == OrderStatus.rejected
           ? rejectionReason!.trim()
@@ -209,7 +213,8 @@ class Order {
             newStatus == OrderStatus.cancelled,
       OrderStatus.confirmed =>
         newStatus == OrderStatus.preparing ||
-            newStatus == OrderStatus.lookingForDriver ||
+            (deliveryMethod == OrderDeliveryMethod.externalDelivery &&
+                newStatus == OrderStatus.lookingForDriver) ||
             newStatus == OrderStatus.cancelled,
       OrderStatus.preparing => switch (deliveryMethod) {
         OrderDeliveryMethod.pickup =>
@@ -222,22 +227,35 @@ class Order {
           newStatus == OrderStatus.lookingForDriver ||
               newStatus == OrderStatus.cancelled,
       },
-      OrderStatus.readyForPickup => newStatus == OrderStatus.pickedUp,
-      OrderStatus.pickedUp => newStatus == OrderStatus.delivered,
-      OrderStatus.readyForDelivery => newStatus == OrderStatus.inDelivery,
-      OrderStatus.lookingForDriver =>
-        newStatus == OrderStatus.noDriversAvailable ||
-            newStatus == OrderStatus.driverAssigned ||
-            newStatus == OrderStatus.confirmed ||
+      OrderStatus.readyForPickup =>
+        (deliveryMethod == OrderDeliveryMethod.pickup &&
+                newStatus == OrderStatus.pickedUp) ||
             newStatus == OrderStatus.cancelled,
+      OrderStatus.pickedUp =>
+        deliveryMethod == OrderDeliveryMethod.pickup &&
+            newStatus == OrderStatus.delivered,
+      OrderStatus.readyForDelivery =>
+        (deliveryMethod == OrderDeliveryMethod.storeDelivery &&
+                newStatus == OrderStatus.inDelivery) ||
+            newStatus == OrderStatus.cancelled,
+      OrderStatus.lookingForDriver =>
+        deliveryMethod == OrderDeliveryMethod.externalDelivery &&
+            (newStatus == OrderStatus.noDriversAvailable ||
+                newStatus == OrderStatus.driverAssigned ||
+                newStatus == OrderStatus.confirmed ||
+                newStatus == OrderStatus.cancelled),
       OrderStatus.noDriversAvailable =>
-        newStatus == OrderStatus.lookingForDriver ||
+        (deliveryMethod == OrderDeliveryMethod.externalDelivery &&
+                newStatus == OrderStatus.lookingForDriver) ||
             newStatus == OrderStatus.cancelled ||
             newStatus == OrderStatus.preparing,
       OrderStatus.driverAssigned =>
         deliveryMethod == OrderDeliveryMethod.externalDelivery &&
             newStatus == OrderStatus.inDelivery,
-      OrderStatus.inDelivery => newStatus == OrderStatus.delivered,
+      OrderStatus.inDelivery =>
+        (deliveryMethod == OrderDeliveryMethod.storeDelivery ||
+                deliveryMethod == OrderDeliveryMethod.externalDelivery) &&
+            newStatus == OrderStatus.delivered,
       OrderStatus.rejected ||
       OrderStatus.delivered ||
       OrderStatus.cancelled => false,
