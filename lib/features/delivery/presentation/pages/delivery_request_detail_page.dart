@@ -13,6 +13,8 @@ import '../../domain/use_cases/get_delivery_rating_use_case.dart';
 import '../../domain/use_cases/reject_delivery_offer_use_case.dart';
 import '../../domain/use_cases/register_delivery_rating_use_case.dart';
 import '../../domain/use_cases/submit_delivery_offer_use_case.dart';
+import '../../domain/use_cases/update_delivery_status_use_case.dart';
+import '../../domain/use_cases/adjust_customer_delivery_offer_use_case.dart';
 import '../../../ratings/domain/entities/rating.dart';
 import '../utils/delivery_formatters.dart';
 import '../widgets/delivery_offer_card.dart';
@@ -33,6 +35,8 @@ class DeliveryRequestDetailPage extends StatefulWidget {
   final RejectDeliveryOfferUseCase? rejectOfferUseCase;
   final GetDeliveryRatingUseCase? getDeliveryRatingUseCase;
   final RegisterDeliveryRatingUseCase? registerDeliveryRatingUseCase;
+  final UpdateDeliveryStatusUseCase? updateDeliveryStatusUseCase;
+  final AdjustCustomerDeliveryOfferUseCase? adjustCustomerOfferUseCase;
 
   const DeliveryRequestDetailPage({
     super.key,
@@ -44,6 +48,8 @@ class DeliveryRequestDetailPage extends StatefulWidget {
     this.rejectOfferUseCase,
     this.getDeliveryRatingUseCase,
     this.registerDeliveryRatingUseCase,
+    this.updateDeliveryStatusUseCase,
+    this.adjustCustomerOfferUseCase,
   });
 
   @override
@@ -93,6 +99,14 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
     return null;
   }
 
+  UpdateDeliveryStatusUseCase get _updateDeliveryStatus =>
+      widget.updateDeliveryStatusUseCase ??
+      sl.get<UpdateDeliveryStatusUseCase>();
+
+  AdjustCustomerDeliveryOfferUseCase get _adjustCustomerOffer =>
+      widget.adjustCustomerOfferUseCase ??
+      sl.get<AdjustCustomerDeliveryOfferUseCase>();
+
   bool get _isDriver => widget.identity.rbacRole == Role.driver;
 
   bool get _isOwnerRequester {
@@ -140,6 +154,7 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
         OfferStatus.discarded => 'Tu oferta anterior fue descartada.',
         OfferStatus.pending => 'Tu oferta está pendiente de respuesta.',
         OfferStatus.rejected => null,
+        OfferStatus.expired => 'Tu oferta anterior expiró.',
       };
     }
     return null;
@@ -297,7 +312,8 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
   bool _canRespondTo(DeliveryOffer offer) =>
       _isOwnerRequester &&
       _isPendingRequest &&
-      offer.status == OfferStatus.pending;
+      offer.status == OfferStatus.pending &&
+      !offer.isExpired();
 
   Future<void> _submitOfferAction() async {
     final input = await showDialog<_OfferInput>(
@@ -409,6 +425,157 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
     }
   }
 
+  Future<void> _advanceDeliveryStatus(DeliveryStatus next) async {
+    setState(() => _isWorking = true);
+    final result = await _updateDeliveryStatus(
+      deliveryRequestId: _request.id,
+      nextStatus: next,
+      requesterIdentity: widget.identity,
+    );
+    if (!mounted) return;
+    setState(() => _isWorking = false);
+
+    if (result.isSuccess) {
+      final updated = result.dataOrNull;
+      if (updated != null) {
+        setState(() => _request = updated);
+      }
+      _showSnackBar('Estado actualizado a "${next.label}".');
+      await _loadOffers();
+    } else {
+      _showSnackBar(
+        result.failureOrNull?.message ?? 'No se pudo actualizar el estado.',
+      );
+    }
+  }
+
+  Future<void> _showAdjustOfferDialog() async {
+    final initialVal = (_request.initialCustomerOffer ?? _request.referenceFare)
+        .toStringAsFixed(2);
+    final textController = TextEditingController(text: initialVal);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Ajustar oferta de entrega'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Aumenta tu propuesta para atraer repartidores disponibles en la zona.',
+              style: TextStyle(fontSize: 13),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('input-adjust-offer'),
+              controller: textController,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: const InputDecoration(
+                labelText: 'Nueva oferta (\$)',
+                prefixText: '\$ ',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            key: const Key('btn-confirm-adjust-offer'),
+            onPressed: () => Navigator.pop(dialogCtx, true),
+            child: const Text('Guardar oferta'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    final parsed = double.tryParse(textController.text.trim());
+    if (parsed == null || parsed <= 0) {
+      _showSnackBar('Ingresa un valor numérico válido mayor a 0.');
+      return;
+    }
+
+    setState(() => _isWorking = true);
+    final result = await _adjustCustomerOffer(
+      deliveryRequestId: _request.id,
+      newOfferAmount: parsed,
+      requesterIdentity: widget.identity,
+    );
+
+    if (!mounted) return;
+    setState(() => _isWorking = false);
+
+    if (result.isSuccess) {
+      final updated = result.dataOrNull;
+      if (updated != null) {
+        setState(() => _request = updated);
+      }
+      _showSnackBar('Oferta ajustada a \$${parsed.toStringAsFixed(2)}.');
+      await _loadOffers();
+    } else {
+      _showSnackBar(
+        result.failureOrNull?.message ?? 'No se pudo ajustar la oferta.',
+      );
+    }
+  }
+
+  Future<void> _cancelRequestAction() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Cancelar solicitud'),
+        content: const Text(
+          '¿Estás seguro de cancelar esta solicitud de delivery? '
+          'Las ofertas recibidas quedarán descartadas.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx, false),
+            child: const Text('Volver'),
+          ),
+          FilledButton(
+            key: const Key('btn-confirm-cancel'),
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(dialogCtx, true),
+            child: const Text('Confirmar cancelación'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isWorking = true);
+    final result = await _updateDeliveryStatus(
+      deliveryRequestId: _request.id,
+      nextStatus: DeliveryStatus.cancelled,
+      requesterIdentity: widget.identity,
+    );
+
+    if (!mounted) return;
+    setState(() => _isWorking = false);
+
+    if (result.isSuccess) {
+      final updated = result.dataOrNull;
+      if (updated != null) {
+        setState(() => _request = updated);
+      }
+      _showSnackBar('Solicitud cancelada.');
+      await _loadOffers();
+    } else {
+      _showSnackBar(
+        result.failureOrNull?.message ?? 'No se pudo cancelar la solicitud.',
+      );
+    }
+  }
+
   void _showSnackBar(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -473,6 +640,8 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
               padding: const EdgeInsets.all(12),
               children: [
                 _buildRequestCard(),
+                const SizedBox(height: 8),
+                _buildOperationalLifecycleCard(),
                 const SizedBox(height: 8),
                 _buildNegotiationSummary(),
                 const SizedBox(height: 8),
@@ -757,6 +926,71 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
 
   List<Widget> _buildOffers() {
     if (_offers.isEmpty) {
+      if (!_isDriver && _isOwnerRequester && _isPendingRequest) {
+        return [
+          Card(
+            key: const Key('card-contingency-no-drivers'),
+            color: Colors.amber.shade50,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  Icon(
+                    Icons.search_off,
+                    size: 40,
+                    color: Colors.orange.shade800,
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Aún no se reciben ofertas de repartidores disponibles.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Puedes actualizar la búsqueda, ajustar tu oferta para motivar a repartidores en la zona o cancelar la solicitud.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 13, color: Colors.black87),
+                  ),
+                  const SizedBox(height: 14),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      OutlinedButton.icon(
+                        key: const Key('btn-retry-search'),
+                        onPressed: _isWorking ? null : _loadOffers,
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Actualizar búsqueda'),
+                      ),
+                      FilledButton.tonalIcon(
+                        key: const Key('btn-adjust-offer'),
+                        onPressed: _isWorking ? null : _showAdjustOfferDialog,
+                        icon: const Icon(Icons.tune),
+                        label: const Text('Ajustar oferta'),
+                      ),
+                      TextButton.icon(
+                        key: const Key('btn-cancel-request'),
+                        onPressed: _isWorking ? null : _cancelRequestAction,
+                        icon: const Icon(
+                          Icons.cancel_outlined,
+                          color: Colors.red,
+                        ),
+                        label: const Text(
+                          'Cancelar solicitud',
+                          style: TextStyle(color: Colors.red),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ];
+      }
+
       return [
         Card(
           child: Padding(
@@ -794,6 +1028,194 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
           ),
         )
         .toList();
+  }
+
+  Widget _buildOperationalLifecycleCard() {
+    if (_request.assignedDriverId == null && !_request.status.isTerminal) {
+      return const SizedBox.shrink();
+    }
+
+    final isAssignedDriver =
+        _isDriver && widget.identity.id == _request.assignedDriverId;
+
+    final nextStatus = switch (_request.status) {
+      DeliveryStatus.driverAssigned => DeliveryStatus.arrivedAtStore,
+      DeliveryStatus.arrivedAtStore => DeliveryStatus.pickedUp,
+      DeliveryStatus.pickedUp => DeliveryStatus.onTheWay,
+      DeliveryStatus.onTheWay => DeliveryStatus.delivered,
+      _ => null,
+    };
+
+    final (actionLabel, actionIcon) = switch (nextStatus) {
+      DeliveryStatus.arrivedAtStore => (
+        'Confirmar llegada al comercio',
+        Icons.storefront,
+      ),
+      DeliveryStatus.pickedUp => (
+        'Confirmar retiro del pedido',
+        Icons.inventory_2,
+      ),
+      DeliveryStatus.onTheWay => (
+        'Iniciar ruta de entrega',
+        Icons.directions_bike,
+      ),
+      DeliveryStatus.delivered => (
+        'Confirmar entrega al cliente',
+        Icons.check_circle,
+      ),
+      _ => ('', Icons.check),
+    };
+
+    return Card(
+      key: const Key('card-operational-lifecycle'),
+      elevation: 2,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.timeline, color: Colors.indigo),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    'Seguimiento operativo',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+                  ),
+                ),
+                DeliveryStatusChip(status: _request.status),
+              ],
+            ),
+            const SizedBox(height: 12),
+            _buildLifecycleStepProgress(),
+            if (isAssignedDriver && nextStatus != null) ...[
+              const Divider(height: 24),
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.icon(
+                  key: const Key('btn-advance-status'),
+                  onPressed: _isWorking
+                      ? null
+                      : () => _advanceDeliveryStatus(nextStatus),
+                  icon: Icon(actionIcon),
+                  label: Text(actionLabel),
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                ),
+              ),
+            ],
+            if (_request.status == DeliveryStatus.delivered) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.green.shade50,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.check_circle, color: Colors.green.shade700),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        '¡Entrega completada exitosamente!',
+                        style: TextStyle(
+                          color: Colors.green,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            if (_request.status == DeliveryStatus.cancelled) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.red.shade50,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.cancel, color: Colors.red.shade700),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text(
+                        'Esta entrega fue cancelada.',
+                        style: TextStyle(
+                          color: Colors.red,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLifecycleStepProgress() {
+    final steps = [
+      (DeliveryStatus.driverAssigned, 'Asignado'),
+      (DeliveryStatus.arrivedAtStore, 'En local'),
+      (DeliveryStatus.pickedUp, 'Retirado'),
+      (DeliveryStatus.onTheWay, 'En camino'),
+      (DeliveryStatus.delivered, 'Entregado'),
+    ];
+
+    final currentIndex = steps.indexWhere((s) => s.$1 == _request.status);
+
+    return Row(
+      children: List.generate(steps.length * 2 - 1, (index) {
+        if (index.isOdd) {
+          final stepIndex = index ~/ 2;
+          final isCompleted = currentIndex >= 0 && stepIndex < currentIndex;
+          return Expanded(
+            child: Container(
+              height: 3,
+              color: isCompleted ? Colors.indigo : Colors.grey.shade300,
+            ),
+          );
+        }
+        final stepIndex = index ~/ 2;
+        final isCompleted = currentIndex >= 0 && stepIndex <= currentIndex;
+        final isCurrent = currentIndex == stepIndex;
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircleAvatar(
+              radius: isCurrent ? 12 : 10,
+              backgroundColor: isCompleted
+                  ? (isCurrent ? Colors.indigo : Colors.indigo.shade300)
+                  : Colors.grey.shade300,
+              child: Icon(
+                isCompleted ? Icons.check : Icons.circle,
+                size: isCurrent ? 14 : 10,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              steps[stepIndex].$2,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
+                color: isCurrent ? Colors.indigo : Colors.grey.shade700,
+              ),
+            ),
+          ],
+        );
+      }),
+    );
   }
 
   Widget _buildDriverActions() {

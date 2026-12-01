@@ -12,13 +12,17 @@ enum OfferStatus {
   rejected,
 
   /// Oferta descartada automáticamente por asignación de otra oferta o cancelación de la solicitud.
-  discarded;
+  discarded,
+
+  /// Oferta expirada tras sobrepasar el tiempo límite sin respuesta.
+  expired;
 
   /// Indica si el estado es terminal. Una vez alcanzado, no se admiten más transiciones.
   bool get isTerminal =>
       this == OfferStatus.accepted ||
       this == OfferStatus.rejected ||
-      this == OfferStatus.discarded;
+      this == OfferStatus.discarded ||
+      this == OfferStatus.expired;
 
   /// Indica si la oferta aún se encuentra activa y pendiente de respuesta.
   bool get isPending => this == OfferStatus.pending;
@@ -31,10 +35,12 @@ enum OfferStatus {
       OfferStatus.pending =>
         nextStatus == OfferStatus.accepted ||
             nextStatus == OfferStatus.rejected ||
-            nextStatus == OfferStatus.discarded,
+            nextStatus == OfferStatus.discarded ||
+            nextStatus == OfferStatus.expired,
       OfferStatus.accepted => false,
       OfferStatus.rejected => false,
       OfferStatus.discarded => false,
+      OfferStatus.expired => false,
     };
   }
 }

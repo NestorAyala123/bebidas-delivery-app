@@ -3,8 +3,8 @@ import 'package:bebidas_delivery_app/features/delivery/domain/entities/offer_sta
 
 void main() {
   group('OfferStatus Domain Tests', () {
-    test('Contiene exactamente los cuatro estados requeridos', () {
-      expect(OfferStatus.values, hasLength(4));
+    test('Contiene los estados requeridos incluyendo expiración', () {
+      expect(OfferStatus.values, hasLength(5));
       expect(
         OfferStatus.values,
         containsAll([
@@ -12,6 +12,7 @@ void main() {
           OfferStatus.accepted,
           OfferStatus.rejected,
           OfferStatus.discarded,
+          OfferStatus.expired,
         ]),
       );
     });
@@ -21,6 +22,7 @@ void main() {
       expect(OfferStatus.accepted.isTerminal, isTrue);
       expect(OfferStatus.rejected.isTerminal, isTrue);
       expect(OfferStatus.discarded.isTerminal, isTrue);
+      expect(OfferStatus.expired.isTerminal, isTrue);
     });
 
     test('Propiedad isPending es true solo para OfferStatus.pending', () {
@@ -28,6 +30,7 @@ void main() {
       expect(OfferStatus.accepted.isPending, isFalse);
       expect(OfferStatus.rejected.isPending, isFalse);
       expect(OfferStatus.discarded.isPending, isFalse);
+      expect(OfferStatus.expired.isPending, isFalse);
     });
 
     group('Transiciones válidas desde OfferStatus.pending', () {
@@ -65,6 +68,7 @@ void main() {
         OfferStatus.accepted,
         OfferStatus.rejected,
         OfferStatus.discarded,
+        OfferStatus.expired,
       ]) {
         test('${terminalStatus.name} no puede transicionar a ningún otro estado', () {
           for (final targetStatus in OfferStatus.values) {

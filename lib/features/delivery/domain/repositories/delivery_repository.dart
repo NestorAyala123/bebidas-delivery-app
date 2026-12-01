@@ -18,6 +18,10 @@ abstract class DeliveryRepository {
     String id,
     DeliveryStatus status,
   );
+  Future<Result<DeliveryRequest, Failure>> updateCustomerOffer({
+    required String deliveryRequestId,
+    required double newOffer,
+  });
 
   // ── Metodos de Semana 2 (Disponibilidad de Repartidor) ───────────────────
   Future<Result<DriverStatus, Failure>> getDriverAvailability(String driverId);

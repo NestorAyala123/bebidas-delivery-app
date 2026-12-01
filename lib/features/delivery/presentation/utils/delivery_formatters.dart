@@ -30,6 +30,7 @@ String offerStatusLabel(OfferStatus status) => switch (status) {
   OfferStatus.accepted => 'Aceptada',
   OfferStatus.rejected => 'Rechazada',
   OfferStatus.discarded => 'Descartada',
+  OfferStatus.expired => 'Expirada',
 };
 
 /// Etiqueta legible de la modalidad de entrega.

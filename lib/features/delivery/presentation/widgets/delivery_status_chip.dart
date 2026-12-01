@@ -61,6 +61,7 @@ class OfferStatusChip extends StatelessWidget {
     OfferStatus.accepted => (Colors.green.shade50, Colors.green.shade800),
     OfferStatus.rejected => (Colors.red.shade50, Colors.red.shade800),
     OfferStatus.discarded => (Colors.grey.shade200, Colors.grey.shade800),
+    OfferStatus.expired => (Colors.amber.shade100, Colors.deepOrange.shade800),
   };
 }
 
