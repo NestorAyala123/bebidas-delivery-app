@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/widgets/bd_rating_control.dart';
+
 /// Selector de estrellas para calificar una entrega (1 a 5).
 ///
 /// 100% UI pura: la selección se entrega al caso de uso vía callback. No
@@ -30,24 +32,15 @@ class _DeliveryRatingStarsInputState extends State<DeliveryRatingStarsInput> {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: List.generate(5, (index) {
-        final value = index + 1;
-        final selected = value <= _selected;
-        return IconButton(
-          key: Key('rating-star-$value'),
-          onPressed: () {
-            setState(() => _selected = value);
-            widget.onScoreChanged?.call(value);
-          },
-          icon: Icon(
-            selected ? Icons.star : Icons.star_border,
-            size: 40,
-            color: selected ? Colors.amber : Colors.grey.shade400,
-          ),
-        );
-      }),
+    return BdRatingControl(
+      score: _selected,
+      starSize: 36,
+      alignment: MainAxisAlignment.center,
+      useStarKeys: true,
+      onChanged: (value) {
+        setState(() => _selected = value);
+        widget.onScoreChanged?.call(value);
+      },
     );
   }
 }

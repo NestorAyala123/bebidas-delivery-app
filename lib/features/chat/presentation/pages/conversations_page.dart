@@ -2,7 +2,17 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_tokens.dart';
+import '../../../../app/theme/app_typography.dart';
 import '../../../../core/di/service_locator.dart';
+import '../../../../core/widgets/bd_avatar.dart';
+import '../../../../core/widgets/bd_buttons.dart';
+import '../../../../core/widgets/bd_cards.dart';
+import '../../../../core/widgets/bd_feedback.dart';
+import '../../../../core/widgets/bd_navigation.dart';
+import '../../../auth/presentation/state/auth_controller.dart';
+import '../../../auth/presentation/widgets/role_bottom_bar.dart';
 import '../../../auth/presentation/widgets/session_gate.dart';
 import '../../../users/application/use_cases/list_contacts_use_case.dart';
 import '../../../users/domain/entities/app_user.dart';
@@ -150,25 +160,30 @@ class _ConversationsViewState extends State<_ConversationsView> {
 
   @override
   Widget build(BuildContext context) {
+    final session = sl.isRegistered<AuthController>()
+        ? sl.get<AuthController>().session
+        : null;
+    final showBottomBar =
+        session != null &&
+        (session.user.isClient || session.user.isEventProvider);
+
     return Scaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Mensajes'),
-            Text(
-              'Tus conversaciones',
-              style: Theme.of(context).textTheme.labelMedium,
-            ),
-          ],
-        ),
+      backgroundColor: AppColors.background,
+      appBar: const BdTopBar(
+        eyebrow: 'CHAT-01 · TUS CONVERSACIONES',
+        title: 'Mensajes',
       ),
+      bottomNavigationBar: showBottomBar
+          ? RoleBottomBar(session: session, currentTab: RoleNavTab.chat)
+          : null,
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _startConversation,
+        backgroundColor: AppColors.primary,
+        foregroundColor: AppColors.onPrimary,
         icon: const Icon(Icons.add_comment_outlined),
         label: const Text('Nueva conversación'),
       ),
-      body: _buildBody(context),
+      body: SafeArea(child: _buildBody(context)),
     );
   }
 
@@ -200,9 +215,14 @@ class _ConversationsViewState extends State<_ConversationsView> {
       );
     }
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 96),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.md,
+        AppSpacing.lg,
+        96,
+      ),
       itemCount: items.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
       itemBuilder: (context, index) => _ConversationTile(
         item: items[index],
         myId: widget.requester.id,
@@ -226,68 +246,94 @@ class _ConversationTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final unread = item.unreadCount;
     final last = item.lastMessage;
     final preview = last == null
         ? item.kindLabel
         : '${last.senderId == myId ? 'Tú: ' : ''}${last.text}';
-    return Card(
-      elevation: 0,
-      color: unread > 0
-          ? colors.primaryContainer.withAlpha(90)
-          : colors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: colors.outlineVariant.withAlpha(120)),
+    return BdCard(
+      backgroundColor: unread > 0 ? AppColors.primarySoft : AppColors.surface,
+      borderColor: unread > 0 ? AppColors.primaryBorder : AppColors.border,
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppSpacing.md,
+        vertical: AppSpacing.md,
       ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-        leading: CircleAvatar(
-          backgroundColor: colors.primaryContainer,
-          foregroundColor: colors.onPrimaryContainer,
-          child: Icon(_kindIcon(item.conversation.type)),
-        ),
-        title: Text(
-          item.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.titleSmall?.copyWith(
-            fontWeight: unread > 0 ? FontWeight.w700 : FontWeight.w600,
-          ),
-        ),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 4),
-          child: Text(
-            preview,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: unread > 0 ? colors.onSurface : colors.onSurfaceVariant,
-              fontWeight: unread > 0 ? FontWeight.w500 : FontWeight.normal,
-            ),
-          ),
-        ),
-        trailing: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            if (last != null)
-              Text(_shortTime(last.sentAt), style: theme.textTheme.labelSmall),
-            if (unread > 0) ...[
-              const SizedBox(height: 6),
-              Semantics(
-                label: '$unread sin leer',
-                child: Badge(
-                  backgroundColor: colors.primary,
-                  label: Text('$unread'),
+      onTap: onTap,
+      child: Row(
+        children: [
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              BdAvatar(name: item.title, size: AppSizes.avatarMd),
+              Positioned(
+                right: -2,
+                bottom: -2,
+                child: Container(
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Icon(
+                    _kindIcon(item.conversation.type),
+                    size: 12,
+                    color: AppColors.primary,
+                  ),
                 ),
               ),
             ],
-          ],
-        ),
-        onTap: onTap,
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  item.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: unread > 0
+                      ? AppTypography.subtitle
+                      : AppTypography.bodySemibold,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  preview,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.helper.copyWith(
+                    color: unread > 0
+                        ? AppColors.textPrimary
+                        : AppColors.textSecondary,
+                    fontWeight: unread > 0
+                        ? FontWeight.w600
+                        : FontWeight.normal,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (last != null)
+                Text(_shortTime(last.sentAt), style: AppTypography.helper),
+              if (unread > 0) ...[
+                const SizedBox(height: 6),
+                Semantics(
+                  label: '$unread sin leer',
+                  child: Badge(
+                    backgroundColor: AppColors.accent,
+                    label: Text('$unread'),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -312,42 +358,48 @@ class _InboxStatus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 360),
+    if (loading) {
+      return Center(
+        child: Padding(
+          padding: AppSpacing.screenPadding,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (loading)
-                CircularProgressIndicator(color: colors.primary)
-              else
-                Icon(
-                  icon ?? Icons.chat_bubble_outline,
-                  size: 44,
-                  color: colors.primary,
-                ),
-              const SizedBox(height: 16),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 8),
+              const CircularProgressIndicator(color: AppColors.primary),
+              const SizedBox(height: AppSpacing.md),
+              Text(title, style: AppTypography.subtitle),
+              const SizedBox(height: AppSpacing.xs),
               Text(
                 message,
+                style: AppTypography.helper,
                 textAlign: TextAlign.center,
-                style: TextStyle(color: colors.onSurfaceVariant),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: AppSpacing.screenPadding,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 380),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              BdEmptyState(
+                icon: icon ?? Icons.chat_bubble_outline,
+                title: title,
+                message: message,
               ),
               if (actionLabel != null && onAction != null) ...[
-                const SizedBox(height: 16),
-                FilledButton.tonalIcon(
+                const SizedBox(height: AppSpacing.md),
+                BdPrimaryButton(
                   onPressed: onAction,
-                  icon: const Icon(Icons.add_comment_outlined),
-                  label: Text(actionLabel!),
+                  icon: Icons.add_comment_outlined,
+                  label: actionLabel!,
+                  fullWidth: false,
                 ),
               ],
             ],

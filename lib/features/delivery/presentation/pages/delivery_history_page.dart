@@ -1,10 +1,21 @@
 import 'package:flutter/material.dart';
 
+import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_tokens.dart';
+import '../../../../app/theme/app_typography.dart';
 import '../../../../core/di/service_locator.dart';
+import '../../../../core/widgets/bd_buttons.dart';
+import '../../../../core/widgets/bd_cards.dart';
+import '../../../../core/widgets/bd_feedback.dart';
+import '../../../../core/widgets/bd_navigation.dart';
+import '../../../auth/domain/entities/user_session.dart';
+import '../../../auth/presentation/state/auth_controller.dart';
+import '../../../auth/presentation/widgets/role_bottom_bar.dart';
 import '../../../users/domain/entities/identity_contract.dart';
 import '../../../users/domain/entities/role.dart';
 import '../../domain/entities/delivery_request.dart';
 import '../../domain/use_cases/accept_delivery_offer_use_case.dart';
+import '../../domain/use_cases/adjust_customer_delivery_offer_use_case.dart';
 import '../../domain/use_cases/get_delivery_history_use_case.dart';
 import '../../domain/use_cases/get_delivery_offers_use_case.dart';
 import '../../domain/use_cases/get_delivery_rating_use_case.dart';
@@ -12,20 +23,11 @@ import '../../domain/use_cases/register_delivery_rating_use_case.dart';
 import '../../domain/use_cases/reject_delivery_offer_use_case.dart';
 import '../../domain/use_cases/submit_delivery_offer_use_case.dart';
 import '../../domain/use_cases/update_delivery_status_use_case.dart';
-import '../../domain/use_cases/adjust_customer_delivery_offer_use_case.dart';
 import '../utils/delivery_formatters.dart';
 import '../widgets/delivery_status_chip.dart';
 import 'delivery_request_detail_page.dart';
 
-/// Pantalla de historial de delivery por usuario autenticado.
-///
-/// - Cliente: solicitudes asociadas a su customerId.
-/// - Comercio: solicitudes asociadas a su storeId.
-/// - Repartidor: operaciones en las que participó (asignaciones vigentes o
-///   negociaciones con ofertas).
-///
-/// Cada operación se muestra en una tarjeta y permite consultar el detalle,
-/// reutilizando el motor de negociación de `DeliveryRequestDetailPage`.
+/// Pantalla de historial de entregas por usuario autenticado (`DRIVER-06`).
 class DeliveryHistoryPage extends StatefulWidget {
   final IdentityContract identity;
   final GetDeliveryHistoryUseCase? getDeliveryHistoryUseCase;
@@ -63,6 +65,10 @@ class _DeliveryHistoryPageState extends State<DeliveryHistoryPage> {
 
   GetDeliveryHistoryUseCase get _getHistory =>
       widget.getDeliveryHistoryUseCase ?? sl.get<GetDeliveryHistoryUseCase>();
+
+  UserSession? get _session => sl.isRegistered<AuthController>()
+      ? sl.get<AuthController>().session
+      : null;
 
   @override
   void initState() {
@@ -113,7 +119,6 @@ class _DeliveryHistoryPageState extends State<DeliveryHistoryPage> {
       ),
     );
 
-    // Si la operación se resolvió desde el detalle, refrescar el historial.
     if (mounted) {
       await _loadHistory();
     }
@@ -121,18 +126,32 @@ class _DeliveryHistoryPageState extends State<DeliveryHistoryPage> {
 
   @override
   Widget build(BuildContext context) {
+    final session = _session;
+    final showDriverBottomBar =
+        session != null &&
+        session.user.isDriver &&
+        widget.identity.rbacRole == Role.driver;
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Historial de Delivery'),
-        actions: [
+      backgroundColor: AppColors.background,
+      appBar: BdTopBar(
+        eyebrow: 'DRIVER-06 · HISTORIAL ENTREGAS',
+        title: 'Historial de Delivery',
+        extraActions: [
           IconButton(
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh, size: AppSizes.iconMd),
             tooltip: 'Refrescar',
             onPressed: _isLoading ? null : _loadHistory,
           ),
         ],
       ),
-      body: _buildBody(),
+      bottomNavigationBar: showDriverBottomBar
+          ? RoleBottomBar(
+              session: session,
+              currentTab: RoleNavTab.ordersOrOffers,
+            )
+          : null,
+      body: SafeArea(child: _buildBody()),
     );
   }
 
@@ -144,24 +163,19 @@ class _DeliveryHistoryPageState extends State<DeliveryHistoryPage> {
     if (_errorMessage != null) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.error_outline, size: 48, color: Colors.red.shade700),
-              const SizedBox(height: 12),
-              Text(
-                _errorMessage!,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.red.shade900, fontSize: 16),
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton.icon(
+          padding: AppSpacing.screenPadding,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: BdFeedbackBanner(
+              tone: BdFeedbackTone.error,
+              message: _errorMessage!,
+              action: BdPrimaryButton(
+                label: 'Reintentar',
+                icon: Icons.refresh,
+                fullWidth: false,
                 onPressed: _loadHistory,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Reintentar'),
               ),
-            ],
+            ),
           ),
         ),
       );
@@ -169,27 +183,38 @@ class _DeliveryHistoryPageState extends State<DeliveryHistoryPage> {
 
     return RefreshIndicator(
       onRefresh: _loadHistory,
-      child: ListView(
-        padding: const EdgeInsets.all(12),
-        children: [
-          if (_history.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 16),
-              child: Column(
-                children: [
-                  Icon(Icons.history_outlined, size: 48, color: Colors.grey),
-                  const SizedBox(height: 12),
-                  Text(
-                    _emptyMessage,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 16),
-                  ),
-                ],
-              ),
-            )
-          else
-            ..._history.map(_buildHistoryCard),
-        ],
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: AppSpacing.screenPadding,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Tus recorridos', style: AppTypography.subtitle),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  'Operaciones asignadas, completadas y canceladas.',
+                  style: AppTypography.helper,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                if (_history.isEmpty)
+                  BdEmptyState(
+                    icon: Icons.history_outlined,
+                    title: 'Sin recorridos',
+                    message: _emptyMessage,
+                  )
+                else
+                  for (final request in _history) ...[
+                    _buildHistoryCard(request),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                const SizedBox(height: AppSpacing.xl),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -204,79 +229,70 @@ class _DeliveryHistoryPageState extends State<DeliveryHistoryPage> {
   Widget _buildHistoryCard(DeliveryRequest request) {
     final agreedFare = request.agreedFareInCents;
 
-    return Card(
+    return BdCard(
       key: Key('history-${request.id}'),
-      margin: const EdgeInsets.only(bottom: 12),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () => _openOperation(request),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+      onTap: () => _openOperation(request),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Solicitud #${request.id}',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                      ),
-                    ),
-                  ),
-                  DeliveryStatusChip(status: request.status),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text('Pedido: ${request.orderId}'),
-              const SizedBox(height: 4),
-              Text('Fecha: ${formatDateTime(request.createdAt)}'),
-              const SizedBox(height: 4),
-              Text('Origen: ${request.originAddress}'),
-              const SizedBox(height: 4),
-              Text('Destino: ${request.destinationAddress}'),
-              const Divider(height: 20),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text('Tarifa de referencia'),
-                  Text(
-                    formatCents((request.referenceFare * 100).round()),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                      color: Colors.green,
-                    ),
-                  ),
-                ],
-              ),
-              if (agreedFare != null) ...[
-                const SizedBox(height: 4),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('Tarifa acordada'),
-                    Text(
-                      formatCents(agreedFare),
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                        color: Colors.indigo,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-              if (request.assignedDriverId != null) ...[
-                const SizedBox(height: 4),
-                Text('Repartidor asignado: ${request.assignedDriverId}'),
-              ],
+              Text('Solicitud #${request.id}', style: AppTypography.subtitle),
+              DeliveryStatusChip(status: request.status),
             ],
           ),
-        ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'Pedido: ${request.orderId} · ${formatDateTime(request.createdAt)}',
+            style: AppTypography.helper,
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text('Origen: ${request.originAddress}', style: AppTypography.body),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Destino: ${request.destinationAddress}',
+            style: AppTypography.body,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          const Divider(height: 1, color: AppColors.border),
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            children: [
+              Expanded(
+                child: Text('Tarifa de referencia', style: AppTypography.body),
+              ),
+              Text(
+                formatCents((request.referenceFare * 100).round()),
+                style: AppTypography.price.copyWith(color: AppColors.primary),
+              ),
+            ],
+          ),
+          if (agreedFare != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Row(
+              children: [
+                Expanded(
+                  child: Text('Tarifa acordada', style: AppTypography.body),
+                ),
+                Text(
+                  formatCents(agreedFare),
+                  style: AppTypography.price.copyWith(color: AppColors.accent),
+                ),
+              ],
+            ),
+          ],
+          if (request.assignedDriverId != null) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'Repartidor asignado: ${request.assignedDriverId}',
+              style: AppTypography.helper,
+            ),
+          ],
+        ],
       ),
     );
   }

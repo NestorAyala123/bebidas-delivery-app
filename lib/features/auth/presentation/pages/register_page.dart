@@ -1,6 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_tokens.dart';
+import '../../../../app/theme/app_typography.dart';
 import '../../../../core/di/service_locator.dart';
+import '../../../../core/widgets/bd_buttons.dart';
+import '../../../../core/widgets/bd_cards.dart';
+import '../../../../core/widgets/bd_feedback.dart';
+import '../../../../core/widgets/bd_navigation.dart';
+import '../../../../core/widgets/bd_text_field.dart';
+import '../../../users/application/dtos/profile_dtos.dart';
+import '../../../users/application/use_cases/update_profile_use_case.dart';
 import '../../../users/domain/entities/app_user.dart';
 import '../../application/dtos/auth_dtos.dart';
 import '../state/auth_controller.dart';
@@ -20,21 +30,35 @@ class _RegisterPageState extends State<RegisterPage> {
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _email = TextEditingController();
+  final _phone = TextEditingController();
   final _password = TextEditingController();
+  final _confirmPassword = TextEditingController();
   final _controller = sl.get<AuthController>();
   UserRole _role = UserRole.client;
-  bool _passwordVisible = false;
+  bool _acceptedTerms = false;
+  String? _termsError;
 
   @override
   void dispose() {
     _name.dispose();
     _email.dispose();
+    _phone.dispose();
     _password.dispose();
+    _confirmPassword.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
-    if (!_formKey.currentState!.validate()) return;
+    final validForm = _formKey.currentState!.validate();
+    if (!_acceptedTerms) {
+      setState(() {
+        _termsError = 'Debes aceptar los términos y la política de privacidad.';
+      });
+    } else if (_termsError != null) {
+      setState(() => _termsError = null);
+    }
+    if (!validForm || !_acceptedTerms) return;
+
     final success = await _controller.register(
       RegisterRequest(
         name: _name.text,
@@ -44,196 +68,310 @@ class _RegisterPageState extends State<RegisterPage> {
       ),
     );
     if (!mounted || !success) return;
+
+    final phone = _phone.text.replaceAll(RegExp(r'\s+'), '');
+    final requester = _controller.identity;
+    if (phone.isNotEmpty &&
+        requester != null &&
+        sl.isRegistered<UpdateProfileUseCase>()) {
+      final profileResult = await sl.get<UpdateProfileUseCase>()(
+        requester.id,
+        UpdateProfileRequest(
+          displayName: _name.text.trim(),
+          phoneNumber: phone,
+        ),
+        requester: requester,
+      );
+      final updated = profileResult.dataOrNull;
+      if (updated != null) {
+        _controller.refreshProfile(updated);
+      }
+    }
+
+    if (!mounted) return;
     Navigator.pushReplacementNamed(context, ProfilePage.route);
+  }
+
+  void _showLegalNotice() {
+    BdConfirmationDialog.show(
+      context,
+      title: 'Términos y privacidad',
+      message:
+          'El uso de Bebidas Delivery está sujeto a verificación de identidad '
+          'y edad mínima legal vigente en Ecuador para la compra de bebidas '
+          'alcohólicas. Tus datos se usan únicamente para gestionar pedidos, '
+          'entregas y contacto autorizado.',
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-
     return Scaffold(
-      appBar: AppBar(title: const Text('Crear cuenta')),
-      body: Center(
+      backgroundColor: AppColors.background,
+      appBar: const BdTopBar(
+        eyebrow: 'AUTH-02 · BEBIDAS DELIVERY',
+        title: 'Registro',
+      ),
+      body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: Card(
-              clipBehavior: Clip.antiAlias,
-              child: Padding(
-                padding: const EdgeInsets.all(28),
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      CircleAvatar(
-                        radius: 32,
-                        backgroundColor: colors.primaryContainer,
-                        foregroundColor: colors.onPrimaryContainer,
-                        child: const Icon(Icons.person_add_alt_1, size: 32),
-                      ),
-                      const SizedBox(height: 18),
-                      Text(
-                        'Únete a la comunidad',
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Crea tu cuenta y elige cómo quieres participar.',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 28),
-                      TextFormField(
-                        key: const Key('register-name'),
-                        controller: _name,
-                        textCapitalization: TextCapitalization.words,
-                        textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(
-                          labelText: 'Nombre completo',
-                          prefixIcon: Icon(Icons.badge_outlined),
-                        ),
-                        validator: (value) => (value?.trim().isEmpty ?? true)
-                            ? 'Ingresa tu nombre'
-                            : null,
-                      ),
-                      const SizedBox(height: 16),
-                      TextFormField(
-                        key: const Key('register-email'),
-                        controller: _email,
-                        keyboardType: TextInputType.emailAddress,
-                        textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(
-                          labelText: 'Correo',
-                          prefixIcon: Icon(Icons.email_outlined),
-                        ),
-                        validator: (value) {
-                          final email = value?.trim() ?? '';
-                          if (email.isEmpty || !email.contains('@')) {
-                            return 'Ingresa un correo válido';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 16),
-                      TextFormField(
-                        key: const Key('register-password'),
-                        controller: _password,
-                        obscureText: !_passwordVisible,
-                        textInputAction: TextInputAction.done,
-                        decoration: InputDecoration(
-                          labelText: 'Contraseña',
-                          helperText: 'Usa al menos 6 caracteres.',
-                          prefixIcon: const Icon(Icons.lock_outline),
-                          suffixIcon: IconButton(
-                            tooltip: _passwordVisible
-                                ? 'Ocultar contraseña'
-                                : 'Mostrar contraseña',
-                            onPressed: () => setState(
-                              () => _passwordVisible = !_passwordVisible,
-                            ),
-                            icon: Icon(
-                              _passwordVisible
-                                  ? Icons.visibility_off_outlined
-                                  : Icons.visibility_outlined,
-                            ),
-                          ),
-                        ),
-                        validator: (value) => (value ?? '').length < 6
-                            ? 'La contraseña debe tener al menos 6 caracteres'
-                            : null,
-                      ),
-                      const SizedBox(height: 24),
-                      Text(
-                        'Elige tu tipo de cuenta',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Esto personaliza las opciones que verás en la app.',
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      LayoutBuilder(
-                        builder: (context, constraints) {
-                          final columns = constraints.maxWidth >= 420 ? 2 : 1;
-                          return GridView.count(
-                            crossAxisCount: columns,
-                            mainAxisSpacing: 10,
-                            crossAxisSpacing: 10,
-                            childAspectRatio: columns == 2 ? 2.8 : 4.2,
-                            shrinkWrap: true,
-                            physics: const NeverScrollableScrollPhysics(),
-                            children: UserRole.values
-                                .map(
-                                  (role) => _RoleOption(
-                                    role: role,
-                                    selected: _role == role,
-                                    onTap: () => setState(() => _role = role),
-                                  ),
-                                )
-                                .toList(),
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 20),
-                      ListenableBuilder(
-                        listenable: _controller,
-                        builder: (context, _) {
-                          final message = _controller.errorMessage;
-                          return Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              if (message != null) ...[
-                                _RegistrationErrorBanner(message: message),
-                                const SizedBox(height: 12),
-                              ],
-                              FilledButton.icon(
-                                onPressed: _controller.isLoading
-                                    ? null
-                                    : _submit,
-                                icon: _controller.isLoading
-                                    ? const SizedBox.square(
-                                        dimension: 18,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                        ),
-                                      )
-                                    : const Icon(Icons.person_add_alt_1),
-                                label: Text(
-                                  _controller.isLoading
-                                      ? 'Creando cuenta...'
-                                      : 'Crear mi cuenta',
-                                ),
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-                      const SizedBox(height: 8),
-                      Center(
-                        child: TextButton(
-                          onPressed: () => Navigator.pushReplacementNamed(
-                            context,
-                            LoginPage.route,
-                          ),
-                          child: const Text('Ya tengo una cuenta'),
-                        ),
-                      ),
-                    ],
+          padding: AppSpacing.screenPadding,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('Empecemos por ti', style: AppTypography.title),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Crea tu cuenta y elige el tipo de perfil con el que '
+                    'participarás.',
+                    style: AppTypography.helper,
                   ),
-                ),
+                  const SizedBox(height: AppSpacing.lg),
+                  BdCard(
+                    child: Form(
+                      key: _formKey,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'Elige tu tipo de cuenta',
+                            style: AppTypography.subtitle,
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(
+                            'Esto adapta las pantallas y accesos disponibles en la app.',
+                            style: AppTypography.helper,
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final columns = constraints.maxWidth >= 380
+                                  ? 2
+                                  : 1;
+                              final itemWidth = columns == 2
+                                  ? (constraints.maxWidth - AppSpacing.sm) / 2
+                                  : constraints.maxWidth;
+                              return Wrap(
+                                spacing: AppSpacing.sm,
+                                runSpacing: AppSpacing.sm,
+                                children: UserRole.values
+                                    .map(
+                                      (role) => SizedBox(
+                                        width: itemWidth,
+                                        child: _RoleOption(
+                                          role: role,
+                                          selected: _role == role,
+                                          onTap: () =>
+                                              setState(() => _role = role),
+                                        ),
+                                      ),
+                                    )
+                                    .toList(),
+                              );
+                            },
+                          ),
+                          const SizedBox(height: AppSpacing.lg),
+                          BdTextField(
+                            fieldKey: const Key('register-name'),
+                            controller: _name,
+                            label: 'Nombre completo',
+                            hintText: 'Lucía Fernández',
+                            textCapitalization: TextCapitalization.words,
+                            textInputAction: TextInputAction.next,
+                            prefixIcon: Icons.badge_outlined,
+                            validator: (value) =>
+                                (value?.trim().isEmpty ?? true)
+                                ? 'Ingresa tu nombre'
+                                : null,
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          BdTextField(
+                            fieldKey: const Key('register-email'),
+                            controller: _email,
+                            label: 'Correo electrónico',
+                            hintText: 'lucia.fernandez@ejemplo.com',
+                            keyboardType: TextInputType.emailAddress,
+                            textInputAction: TextInputAction.next,
+                            prefixIcon: Icons.email_outlined,
+                            validator: (value) {
+                              final email = value?.trim() ?? '';
+                              if (email.isEmpty || !email.contains('@')) {
+                                return 'Ingresa un correo válido';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          BdTextField(
+                            fieldKey: const Key('register-phone'),
+                            controller: _phone,
+                            label: 'Teléfono (opcional)',
+                            hintText: '+593 99 111 2233',
+                            helperText: 'Entre 7 y 15 dígitos.',
+                            keyboardType: TextInputType.phone,
+                            textInputAction: TextInputAction.next,
+                            prefixIcon: Icons.phone_outlined,
+                            validator: (value) {
+                              final phone = value?.trim() ?? '';
+                              if (phone.isEmpty) return null;
+                              return RegExp(r'^\+?[0-9\s]{7,18}$')
+                                          .hasMatch(phone) &&
+                                      RegExp(r'^\+?[0-9]{7,15}$')
+                                          .hasMatch(phone.replaceAll(' ', ''))
+                                  ? null
+                                  : 'Usa entre 7 y 15 dígitos';
+                            },
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          BdPasswordField(
+                            fieldKey: const Key('register-password'),
+                            controller: _password,
+                            label: 'Contraseña',
+                            helperText: 'Usa al menos 6 caracteres.',
+                            textInputAction: TextInputAction.next,
+                            validator: (value) => (value ?? '').length < 6
+                                ? 'La contraseña debe tener al menos 6 caracteres'
+                                : null,
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          BdPasswordField(
+                            fieldKey: const Key('register-confirm-password'),
+                            controller: _confirmPassword,
+                            label: 'Confirmar contraseña',
+                            textInputAction: TextInputAction.done,
+                            onFieldSubmitted: (_) => _submit(),
+                            validator: (value) {
+                              if ((value ?? '').isEmpty) {
+                                return 'Confirma tu contraseña';
+                              }
+                              if (value != _password.text) {
+                                return 'Las contraseñas no coinciden';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          InkWell(
+                            key: const Key('register-terms'),
+                            borderRadius: AppRadius.fieldBorder,
+                            onTap: () => setState(() {
+                              _acceptedTerms = !_acceptedTerms;
+                              if (_acceptedTerms) _termsError = null;
+                            }),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: AppSpacing.xs,
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Checkbox(
+                                    value: _acceptedTerms,
+                                    activeColor: AppColors.primary,
+                                    onChanged: (value) => setState(() {
+                                      _acceptedTerms = value ?? false;
+                                      if (_acceptedTerms) _termsError = null;
+                                    }),
+                                  ),
+                                  Expanded(
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(
+                                        top: AppSpacing.sm,
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            'Acepto los términos y la política '
+                                            'de privacidad.',
+                                            style: AppTypography.body,
+                                          ),
+                                          const SizedBox(height: AppSpacing.xs),
+                                          Text(
+                                            'Verificación legal y edad mínima '
+                                            'sujetas a la normativa vigente.',
+                                            style: AppTypography.helper,
+                                          ),
+                                          Align(
+                                            alignment: Alignment.centerLeft,
+                                            child: TextButton(
+                                              style: TextButton.styleFrom(
+                                                padding: EdgeInsets.zero,
+                                                minimumSize: Size.zero,
+                                                tapTargetSize:
+                                                    MaterialTapTargetSize
+                                                        .shrinkWrap,
+                                              ),
+                                              onPressed: _showLegalNotice,
+                                              child: const Text(
+                                                'Ver resumen legal',
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          if (_termsError != null) ...[
+                            const SizedBox(height: AppSpacing.xs),
+                            Text(
+                              _termsError!,
+                              style: AppTypography.helper.copyWith(
+                                color: AppColors.error,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: AppSpacing.lg),
+                          ListenableBuilder(
+                            listenable: _controller,
+                            builder: (context, _) {
+                              final message = _controller.errorMessage;
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  if (message != null) ...[
+                                    BdFeedbackBanner(
+                                      message: message,
+                                      tone: BdFeedbackTone.error,
+                                    ),
+                                    const SizedBox(height: AppSpacing.md),
+                                  ],
+                                  BdPrimaryButton(
+                                    label: _controller.isLoading
+                                        ? 'Creando cuenta...'
+                                        : 'Crear mi cuenta',
+                                    icon: Icons.person_add_alt_1,
+                                    isLoading: _controller.isLoading,
+                                    onPressed: _submit,
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          Center(
+                            child: TextButton(
+                              onPressed: () => Navigator.pushReplacementNamed(
+                                context,
+                                LoginPage.route,
+                              ),
+                              child: const Text(
+                                'Ya tengo cuenta · Iniciar sesión',
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -256,78 +394,44 @@ class _RoleOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     return Semantics(
       button: true,
       selected: selected,
       label: _roleLabel(role),
-      child: Card(
-        margin: EdgeInsets.zero,
-        color: selected ? colors.secondaryContainer : colors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(
-            color: selected ? colors.primary : colors.outlineVariant,
-            width: selected ? 2 : 1,
-          ),
+      child: BdCard(
+        backgroundColor: selected ? AppColors.primarySoft : AppColors.surface,
+        borderColor: selected ? AppColors.primary : AppColors.border,
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md,
+          vertical: AppSpacing.md,
         ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Row(
-              children: [
-                Icon(
-                  _roleIcon(role),
-                  color: selected ? colors.primary : colors.onSurfaceVariant,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    _roleLabel(role),
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      fontWeight: selected ? FontWeight.bold : null,
-                    ),
-                  ),
-                ),
-                if (selected)
-                  Icon(Icons.check_circle, color: colors.primary, size: 20),
-              ],
+        onTap: onTap,
+        child: Row(
+          children: [
+            Icon(
+              _roleIcon(role),
+              size: AppSizes.iconSm,
+              color: selected ? AppColors.primary : AppColors.textSecondary,
             ),
-          ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(
+                _roleLabel(role),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: AppTypography.label.copyWith(
+                  color: selected ? AppColors.primary : AppColors.textPrimary,
+                ),
+              ),
+            ),
+            if (selected)
+              const Icon(
+                Icons.check_circle,
+                color: AppColors.primary,
+                size: AppSizes.iconSm,
+              ),
+          ],
         ),
-      ),
-    );
-  }
-}
-
-class _RegistrationErrorBanner extends StatelessWidget {
-  final String message;
-
-  const _RegistrationErrorBanner({required this.message});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Container(
-      key: const Key('registration-error'),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: colors.errorContainer,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.error_outline, color: colors.onErrorContainer),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              message,
-              style: TextStyle(color: colors.onErrorContainer),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -343,6 +447,6 @@ String _roleLabel(UserRole role) => switch (role) {
 IconData _roleIcon(UserRole role) => switch (role) {
   UserRole.client => Icons.person_outline,
   UserRole.store => Icons.storefront_outlined,
-  UserRole.driver => Icons.delivery_dining,
+  UserRole.driver => Icons.delivery_dining_outlined,
   UserRole.eventProvider => Icons.celebration_outlined,
 };

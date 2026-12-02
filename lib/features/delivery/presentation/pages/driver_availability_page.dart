@@ -1,11 +1,18 @@
 import 'package:flutter/material.dart';
 
+import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_tokens.dart';
+import '../../../../app/theme/app_typography.dart';
+import '../../../../core/widgets/bd_buttons.dart';
+import '../../../../core/widgets/bd_cards.dart';
+import '../../../../core/widgets/bd_feedback.dart';
+import '../../../../core/widgets/bd_navigation.dart';
+import '../../../../core/widgets/bd_status_badge.dart';
 import '../../domain/entities/driver_status.dart';
 import '../../domain/use_cases/get_driver_availability_use_case.dart';
 import '../../domain/use_cases/set_driver_availability_use_case.dart';
 
-/// Pantalla mínima para consultar y alternar el estado operativo del repartidor.
-/// 100% desacoplada de infrastructure/, solo depende de domain/.
+/// Pantalla para consultar y alternar el estado operativo del repartidor (`DRIVER-01`).
 class DriverAvailabilityPage extends StatefulWidget {
   final String driverId;
   final GetDriverAvailabilityUseCase getAvailabilityUseCase;
@@ -58,12 +65,8 @@ class _DriverAvailabilityPageState extends State<DriverAvailabilityPage> {
     }
   }
 
-  Future<void> _toggleAvailability() async {
+  Future<void> _setStatus(DriverStatus targetStatus) async {
     if (_isLoading) return;
-
-    final targetStatus = _currentStatus == DriverStatus.available
-        ? DriverStatus.busy
-        : DriverStatus.available;
 
     setState(() {
       _isLoading = true;
@@ -92,86 +95,95 @@ class _DriverAvailabilityPageState extends State<DriverAvailabilityPage> {
     }
   }
 
+  Future<void> _toggleAvailability() {
+    final targetStatus = _currentStatus == DriverStatus.available
+        ? DriverStatus.busy
+        : DriverStatus.available;
+    return _setStatus(targetStatus);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final statusLabel = switch (_currentStatus) {
+      DriverStatus.available => 'Disponible',
+      DriverStatus.busy => 'Ocupado',
+      DriverStatus.offline => 'Desconectado',
+      null => 'Desconocido',
+    };
+    final statusTone = switch (_currentStatus) {
+      DriverStatus.available => BdStatusTone.delivered,
+      DriverStatus.busy => BdStatusTone.pending,
+      DriverStatus.offline || null => BdStatusTone.neutral,
+    };
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Disponibilidad del Repartidor')),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24.0),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              if (_errorMessage != null)
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  margin: const EdgeInsets.only(bottom: 16),
-                  decoration: BoxDecoration(
-                    color: Colors.red.shade50,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.red.shade300),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(Icons.error_outline, color: Colors.red.shade700),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          _errorMessage!,
-                          style: TextStyle(color: Colors.red.shade900),
+      backgroundColor: AppColors.background,
+      appBar: const BdTopBar(
+        eyebrow: 'DRIVER-01 · DISPONIBILIDAD',
+        title: 'Disponibilidad del Repartidor',
+      ),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: AppSpacing.screenPadding,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_errorMessage != null) ...[
+                    BdFeedbackBanner(
+                      message: _errorMessage!,
+                      tone: BdFeedbackTone.error,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                  BdCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          'Repartidor: ${widget.driverId}',
+                          style: AppTypography.helper,
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: AppSpacing.md),
+                        if (_isLoading && _currentStatus == null)
+                          const Center(child: CircularProgressIndicator())
+                        else ...[
+                          Center(
+                            child: BdStatusBadge(
+                              label: statusLabel,
+                              tone: statusTone,
+                            ),
+                          ),
+                          const SizedBox(height: AppSpacing.lg),
+                          BdPrimaryButton(
+                            label: _currentStatus == DriverStatus.available
+                                ? 'Cambiar a Ocupado'
+                                : 'Cambiar a Disponible',
+                            icon: _currentStatus == DriverStatus.available
+                                ? Icons.pause_circle_outline
+                                : Icons.play_circle_outline,
+                            isLoading: _isLoading,
+                            onPressed: _toggleAvailability,
+                          ),
+                          if (_currentStatus != DriverStatus.offline) ...[
+                            const SizedBox(height: AppSpacing.sm),
+                            BdSecondaryButton(
+                              label: 'Desconectar turno',
+                              icon: Icons.power_settings_new_outlined,
+                              onPressed: _isLoading
+                                  ? null
+                                  : () => _setStatus(DriverStatus.offline),
+                            ),
+                          ],
+                        ],
+                      ],
+                    ),
                   ),
-                ),
-              Text(
-                'Repartidor: ${widget.driverId}',
-                style: const TextStyle(fontSize: 16, color: Colors.grey),
+                ],
               ),
-              const SizedBox(height: 16),
-              if (_isLoading && _currentStatus == null)
-                const CircularProgressIndicator()
-              else ...[
-                Text(
-                  switch (_currentStatus) {
-                    DriverStatus.available => 'Disponible',
-                    DriverStatus.busy => 'Ocupado',
-                    DriverStatus.offline => 'Desconectado',
-                    null => 'Desconocido',
-                  },
-                  style: TextStyle(
-                    fontSize: 26,
-                    fontWeight: FontWeight.bold,
-                    color: switch (_currentStatus) {
-                      DriverStatus.available => Colors.green.shade700,
-                      DriverStatus.busy => Colors.orange.shade800,
-                      DriverStatus.offline => Colors.grey.shade700,
-                      null => Colors.grey,
-                    },
-                  ),
-                ),
-                const SizedBox(height: 24),
-                ElevatedButton.icon(
-                  onPressed: _isLoading ? null : _toggleAvailability,
-                  icon: _isLoading
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Icon(
-                          _currentStatus == DriverStatus.available
-                              ? Icons.do_not_disturb_on
-                              : Icons.check_circle,
-                        ),
-                  label: Text(
-                    _currentStatus == DriverStatus.available
-                        ? 'Cambiar a Ocupado'
-                        : 'Cambiar a Disponible',
-                  ),
-                ),
-              ],
-            ],
+            ),
           ),
         ),
       ),

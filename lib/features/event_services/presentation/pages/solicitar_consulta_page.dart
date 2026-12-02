@@ -1,6 +1,13 @@
 import 'package:flutter/material.dart';
 
+import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_tokens.dart';
+import '../../../../app/theme/app_typography.dart';
 import '../../../../core/di/service_locator.dart';
+import '../../../../core/widgets/bd_buttons.dart';
+import '../../../../core/widgets/bd_cards.dart';
+import '../../../../core/widgets/bd_feedback.dart';
+import '../../../../core/widgets/bd_navigation.dart';
 import '../../domain/entities/consulta_servicio.dart';
 import '../../domain/entities/event_service.dart';
 import '../../domain/entities/ficha_servicio.dart';
@@ -201,263 +208,242 @@ class _SolicitarConsultaPageState extends State<SolicitarConsultaPage> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
     return Scaffold(
-      backgroundColor: colorScheme.surfaceContainerLowest,
-      appBar: AppBar(
-        title: const Text('Solicitar Cotización'),
-        centerTitle: true,
-        backgroundColor: colorScheme.primary,
-        foregroundColor: colorScheme.onPrimary,
+      backgroundColor: AppColors.background,
+      appBar: const BdTopBar(
+        eyebrow: 'SERVICE-05 · COTIZACIÓN',
+        title: 'Solicitar Cotización',
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _ServiceSummary(ficha: widget.ficha),
-              const SizedBox(height: 20),
-              const Text(
-                'Datos del evento',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                key: const Key('consulta_event_date_field'),
-                controller: _eventDateController,
-                decoration: InputDecoration(
-                  labelText: 'Fecha tentativa del evento *',
-                  hintText: 'AAAA-MM-DD',
-                  prefixIcon: const Icon(Icons.calendar_today_outlined),
-                  suffixIcon: IconButton(
-                    icon: const Icon(Icons.edit_calendar_outlined),
-                    tooltip: 'Elegir fecha',
-                    onPressed: _pickEventDate,
-                  ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                validator: (value) {
-                  final text = (value ?? '').trim();
-                  if (text.isEmpty) {
-                    return 'Selecciona la fecha tentativa del evento';
-                  }
-                  final parsed = DateTime.tryParse(text);
-                  if (parsed == null) {
-                    return 'Usa el formato AAAA-MM-DD';
-                  }
-                  final now = DateTime.now();
-                  final today = DateTime(now.year, now.month, now.day);
-                  final eventDay = DateTime(
-                    parsed.year,
-                    parsed.month,
-                    parsed.day,
-                  );
-                  if (eventDay.isBefore(today)) {
-                    return 'La fecha no puede ser anterior a hoy';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 12),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Expanded(
-                    child: TextFormField(
-                      key: const Key('consulta_guest_count_field'),
-                      controller: _guestCountController,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        labelText: 'Invitados estimados *',
-                        hintText: 'Ej. 80',
-                        prefixIcon: const Icon(Icons.groups_outlined),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: AppSpacing.screenPadding,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 620),
+              child: Form(
+                key: _formKey,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _ServiceSummary(ficha: widget.ficha),
+                    const SizedBox(height: AppSpacing.lg),
+                    Text('Datos del evento', style: AppTypography.subtitle),
+                    const SizedBox(height: AppSpacing.sm),
+                    BdCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TextFormField(
+                            key: const Key('consulta_event_date_field'),
+                            controller: _eventDateController,
+                            decoration: InputDecoration(
+                              labelText: 'Fecha tentativa del evento *',
+                              hintText: 'AAAA-MM-DD',
+                              prefixIcon: const Icon(
+                                Icons.calendar_today_outlined,
+                              ),
+                              suffixIcon: IconButton(
+                                icon: const Icon(Icons.edit_calendar_outlined),
+                                tooltip: 'Elegir fecha',
+                                onPressed: _pickEventDate,
+                              ),
+                            ),
+                            validator: (value) {
+                              final text = (value ?? '').trim();
+                              if (text.isEmpty) {
+                                return 'Selecciona la fecha tentativa del evento';
+                              }
+                              final parsed = DateTime.tryParse(text);
+                              if (parsed == null) {
+                                return 'Usa el formato AAAA-MM-DD';
+                              }
+                              final now = DateTime.now();
+                              final today = DateTime(
+                                now.year,
+                                now.month,
+                                now.day,
+                              );
+                              final eventDay = DateTime(
+                                parsed.year,
+                                parsed.month,
+                                parsed.day,
+                              );
+                              if (eventDay.isBefore(today)) {
+                                return 'La fecha no puede ser anterior a hoy';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          LayoutBuilder(
+                            builder: (context, constraints) {
+                              final guestsField = TextFormField(
+                                key: const Key('consulta_guest_count_field'),
+                                controller: _guestCountController,
+                                keyboardType: TextInputType.number,
+                                decoration: const InputDecoration(
+                                  labelText: 'Invitados estimados *',
+                                  hintText: 'Ej. 80',
+                                  prefixIcon: Icon(Icons.groups_outlined),
+                                ),
+                                validator: (value) {
+                                  final count = int.tryParse(
+                                    (value ?? '').trim(),
+                                  );
+                                  if (count == null || count <= 0) {
+                                    return 'Ingresa un número válido';
+                                  }
+                                  if (count > 10000) {
+                                    return 'Verifica la cantidad';
+                                  }
+                                  return null;
+                                },
+                              );
+                              final budgetField = TextFormField(
+                                key: const Key('consulta_budget_field'),
+                                controller: _budgetController,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                decoration: const InputDecoration(
+                                  labelText: 'Presupuesto USD (opcional)',
+                                  hintText: 'Ej. 250.00',
+                                  prefixIcon: Icon(Icons.attach_money),
+                                ),
+                                validator: (value) {
+                                  final text = (value ?? '').trim();
+                                  if (text.isEmpty) return null;
+                                  final budget = double.tryParse(text);
+                                  if (budget == null || budget < 0) {
+                                    return 'Monto inválido';
+                                  }
+                                  return null;
+                                },
+                              );
+
+                              if (constraints.maxWidth < 360) {
+                                return Column(
+                                  children: [
+                                    guestsField,
+                                    const SizedBox(height: AppSpacing.md),
+                                    budgetField,
+                                  ],
+                                );
+                              }
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(child: guestsField),
+                                  const SizedBox(width: AppSpacing.sm),
+                                  Expanded(child: budgetField),
+                                ],
+                              );
+                            },
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          TextFormField(
+                            key: const Key('consulta_location_field'),
+                            controller: _locationController,
+                            decoration: const InputDecoration(
+                              labelText: 'Ubicación del evento *',
+                              hintText: 'Dirección, sector o local',
+                              prefixIcon: Icon(Icons.location_on_outlined),
+                            ),
+                            validator: (value) {
+                              if ((value ?? '').trim().length < 5) {
+                                return 'Indica la ubicación del evento';
+                              }
+                              return null;
+                            },
+                          ),
+                        ],
                       ),
-                      validator: (value) {
-                        final count = int.tryParse((value ?? '').trim());
-                        if (count == null || count <= 0) {
-                          return 'Ingresa un número válido';
-                        }
-                        if (count > 10000) {
-                          return 'Verifica la cantidad';
-                        }
-                        return null;
-                      },
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: TextFormField(
-                      key: const Key('consulta_budget_field'),
-                      controller: _budgetController,
-                      keyboardType: const TextInputType.numberWithOptions(
-                        decimal: true,
+                    const SizedBox(height: AppSpacing.lg),
+                    Text('Datos de contacto', style: AppTypography.subtitle),
+                    const SizedBox(height: AppSpacing.sm),
+                    BdCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TextFormField(
+                            key: const Key('consulta_name_field'),
+                            controller: _nameController,
+                            textCapitalization: TextCapitalization.words,
+                            decoration: const InputDecoration(
+                              labelText: 'Nombre de contacto *',
+                              hintText: '¿Quién solicita la cotización?',
+                              prefixIcon: Icon(Icons.person_outline),
+                            ),
+                            validator: (value) {
+                              if ((value ?? '').trim().length < 3) {
+                                return 'Ingresa tu nombre completo';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          TextFormField(
+                            key: const Key('consulta_phone_field'),
+                            controller: _phoneController,
+                            keyboardType: TextInputType.phone,
+                            decoration: const InputDecoration(
+                              labelText: 'Teléfono de contacto *',
+                              hintText: '0991234567',
+                              prefixIcon: Icon(Icons.phone_outlined),
+                            ),
+                            validator: (value) {
+                              final phone = (value ?? '').trim();
+                              final digits = phone.replaceAll(
+                                RegExp(r'\D'),
+                                '',
+                              );
+                              if (digits.length < 7 || digits.length > 15) {
+                                return 'Ingresa un teléfono válido';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          TextFormField(
+                            key: const Key('consulta_notes_field'),
+                            controller: _notesController,
+                            maxLines: 4,
+                            textCapitalization: TextCapitalization.sentences,
+                            decoration: const InputDecoration(
+                              labelText: 'Notas o requerimientos especiales',
+                              hintText: 'Ej. Barra frente a la piscina, música hasta las 2am...',
+                              prefixIcon: Icon(Icons.notes_outlined),
+                              alignLabelWithHint: true,
+                            ),
+                          ),
+                        ],
                       ),
-                      decoration: InputDecoration(
-                        labelText: 'Presupuesto (opcional)',
-                        hintText: 'Ej. 250.00',
-                        prefixIcon: const Icon(Icons.attach_money),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
+                    ),
+                    if (_controller.errorMessage != null) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      BdFeedbackBanner(
+                        tone: BdFeedbackTone.error,
+                        message: _controller.errorMessage!,
                       ),
-                      validator: (value) {
-                        final text = (value ?? '').trim();
-                        if (text.isEmpty) return null;
-                        final budget = double.tryParse(text);
-                        if (budget == null || budget < 0) {
-                          return 'Monto inválido';
-                        }
-                        return null;
-                      },
+                    ],
+                    const SizedBox(height: AppSpacing.xl),
+                    BdPrimaryButton(
+                      key: const Key('consulta_submit_button'),
+                      onPressed: _controller.isSending ? null : _submit,
+                      isLoading: _controller.isSending,
+                      icon: Icons.send_outlined,
+                      label: _controller.isSending
+                          ? 'Enviando consulta...'
+                          : 'Enviar Consulta al Proveedor',
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                key: const Key('consulta_location_field'),
-                controller: _locationController,
-                decoration: InputDecoration(
-                  labelText: 'Ubicación del evento *',
-                  hintText: 'Dirección, sector o local',
-                  prefixIcon: const Icon(Icons.location_on_outlined),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                validator: (value) {
-                  if ((value ?? '').trim().length < 5) {
-                    return 'Indica la ubicación del evento';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 20),
-              const Text(
-                'Datos de contacto',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                key: const Key('consulta_name_field'),
-                controller: _nameController,
-                textCapitalization: TextCapitalization.words,
-                decoration: InputDecoration(
-                  labelText: 'Nombre de contacto *',
-                  hintText: '¿Quién solicita la cotización?',
-                  prefixIcon: const Icon(Icons.person_outline),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                validator: (value) {
-                  if ((value ?? '').trim().length < 3) {
-                    return 'Ingresa tu nombre completo';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                key: const Key('consulta_phone_field'),
-                controller: _phoneController,
-                keyboardType: TextInputType.phone,
-                decoration: InputDecoration(
-                  labelText: 'Teléfono de contacto *',
-                  hintText: '0991234567',
-                  prefixIcon: const Icon(Icons.phone_outlined),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
-                validator: (value) {
-                  final phone = (value ?? '').trim();
-                  final digits = phone.replaceAll(RegExp(r'\D'), '');
-                  if (digits.length < 7 || digits.length > 15) {
-                    return 'Ingresa un teléfono válido';
-                  }
-                  return null;
-                },
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                key: const Key('consulta_notes_field'),
-                controller: _notesController,
-                maxLines: 4,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: InputDecoration(
-                  labelText: 'Notas o requerimientos especiales',
-                  hintText:
-                      'Ej. Barra frente a la piscina, música hasta las 2am...',
-                  prefixIcon: const Icon(Icons.notes_outlined),
-                  alignLabelWithHint: true,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
+                    const SizedBox(height: AppSpacing.sm),
+                    Text('* Campos obligatorios', style: AppTypography.helper),
+                  ],
                 ),
               ),
-              if (_controller.errorMessage != null) ...[
-                const SizedBox(height: 12),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.red.withAlpha(20),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.red.withAlpha(90)),
-                  ),
-                  child: Text(
-                    _controller.errorMessage!,
-                    style: TextStyle(color: Colors.red.shade800, fontSize: 12),
-                  ),
-                ),
-              ],
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  key: const Key('consulta_submit_button'),
-                  onPressed: _controller.isSending ? null : _submit,
-                  icon: _controller.isSending
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.send_outlined),
-                  label: Text(
-                    _controller.isSending
-                        ? 'Enviando consulta...'
-                        : 'Enviar Consulta al Proveedor',
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: colorScheme.primary,
-                    foregroundColor: colorScheme.onPrimary,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                '* Campos obligatorios',
-                style: TextStyle(fontSize: 11, color: Colors.grey),
-              ),
-            ],
+            ),
           ),
         ),
       ),
@@ -472,42 +458,26 @@ class _ServiceSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: colorScheme.primaryContainer.withAlpha(70),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: colorScheme.primary.withAlpha(50)),
-      ),
+    return BdCard(
+      backgroundColor: AppColors.primarySoft,
+      borderColor: AppColors.primaryBorder,
       child: Row(
         children: [
           CircleAvatar(
-            backgroundColor: colorScheme.primary,
-            foregroundColor: colorScheme.onPrimary,
+            backgroundColor: AppColors.primary,
+            foregroundColor: AppColors.onPrimary,
             child: Icon(_iconForType(ficha.serviceType)),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: AppSpacing.md),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  ficha.title,
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 15,
-                  ),
-                ),
+                Text(ficha.title, style: AppTypography.bodySemibold),
                 const SizedBox(height: 2),
                 Text(
-                  '${ficha.locationLabel} · \$${ficha.estimatedPrice.toStringAsFixed(2)} ref.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: colorScheme.onSurfaceVariant,
-                  ),
+                  '${ficha.locationLabel} · \$${ficha.estimatedPrice.toStringAsFixed(2)} USD ref.',
+                  style: AppTypography.helper,
                 ),
               ],
             ),

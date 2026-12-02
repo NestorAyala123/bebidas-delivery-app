@@ -1,5 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_tokens.dart';
+import '../../../../app/theme/app_typography.dart';
+import '../../../../core/widgets/bd_cards.dart';
+import '../../../../core/widgets/bd_feedback.dart';
+import '../../../../core/widgets/bd_navigation.dart';
+import '../../../../core/widgets/bd_status_badge.dart';
 import '../../domain/entities/chat_conversation.dart';
 import '../chat_controller_factory.dart';
 import '../controllers/chat_controller.dart';
@@ -54,137 +61,149 @@ class _ConversacionesPageState extends State<ConversacionesPage> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     final conversations = _controller.conversations;
     final notification = _controller.latestNotification;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Mensajes'),
-        backgroundColor: colorScheme.primary,
-        foregroundColor: colorScheme.onPrimary,
-        actions: [
+      backgroundColor: AppColors.background,
+      appBar: BdTopBar(
+        eyebrow: 'CHAT-01 · MENSAJES',
+        title: 'Mensajes',
+        extraActions: [
           if (_controller.totalUnread > 0)
             Center(
-              child: Container(
-                margin: const EdgeInsets.only(right: 16),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.amber,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  '${_controller.totalUnread} nuevos',
-                  style: const TextStyle(
-                    color: Colors.black87,
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                  ),
+              child: Padding(
+                padding: const EdgeInsets.only(right: AppSpacing.sm),
+                child: BdStatusBadge(
+                  label: '${_controller.totalUnread} nuevos',
+                  tone: BdStatusTone.pending,
+                  compact: true,
                 ),
               ),
             ),
         ],
       ),
-      body: Column(
-        children: [
-          if (notification != null)
-            MaterialBanner(
-              backgroundColor: Colors.amber.shade100,
-              leading: const Icon(
-                Icons.notifications_active,
-                color: Colors.black87,
-              ),
-              content: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    notification.title,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  Text(notification.body, style: const TextStyle(fontSize: 12)),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: _controller.dismissNotification,
-                  child: const Text('Cerrar aviso'),
+      body: SafeArea(
+        child: Column(
+          children: [
+            if (notification != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.md,
+                  AppSpacing.lg,
+                  0,
                 ),
-              ],
-            ),
-          Expanded(
-            child: _controller.isLoading && conversations.isEmpty
-                ? const Center(child: CircularProgressIndicator())
-                : conversations.isEmpty
-                ? _EmptyChats(colorScheme: colorScheme)
-                : ListView.separated(
-                    itemCount: conversations.length,
-                    separatorBuilder: (_, _) => const Divider(height: 1),
-                    itemBuilder: (context, index) {
-                      final conversation = conversations[index];
-                      return ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: colorScheme.primaryContainer,
-                          child: Icon(
-                            _iconForRole(conversation.role),
-                            color: colorScheme.primary,
-                          ),
-                        ),
-                        title: Text(
-                          conversation.counterpartName,
-                          style: TextStyle(
-                            fontWeight: conversation.hasUnreadMessages
-                                ? FontWeight.bold
-                                : FontWeight.w500,
-                          ),
-                        ),
-                        subtitle: Text(
-                          conversation.lastMessage?.text ??
-                              'Sin mensajes todavía',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        trailing: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(
-                              _formatTime(conversation.updatedAt),
-                              style: const TextStyle(
-                                fontSize: 10,
-                                color: Colors.grey,
-                              ),
-                            ),
-                            if (conversation.hasUnreadMessages)
-                              Container(
-                                margin: const EdgeInsets.only(top: 4),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: colorScheme.primary,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  '${conversation.unreadCount}',
-                                  style: TextStyle(
-                                    color: colorScheme.onPrimary,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                        onTap: () => _open(conversation),
-                      );
-                    },
+                child: BdFeedbackBanner(
+                  tone: BdFeedbackTone.warning,
+                  icon: Icons.notifications_active_outlined,
+                  title: notification.title,
+                  message: notification.body,
+                  action: TextButton(
+                    onPressed: _controller.dismissNotification,
+                    child: const Text('Cerrar aviso'),
                   ),
-          ),
-        ],
+                ),
+              ),
+            Expanded(
+              child: _controller.isLoading && conversations.isEmpty
+                  ? const Center(
+                      child: CircularProgressIndicator(
+                        color: AppColors.primary,
+                      ),
+                    )
+                  : conversations.isEmpty
+                  ? const _EmptyChats()
+                  : ListView.separated(
+                      padding: AppSpacing.screenPadding,
+                      itemCount: conversations.length,
+                      separatorBuilder: (_, _) =>
+                          const SizedBox(height: AppSpacing.sm),
+                      itemBuilder: (context, index) {
+                        final conversation = conversations[index];
+                        return BdCard(
+                          backgroundColor: conversation.hasUnreadMessages
+                              ? AppColors.primarySoft
+                              : AppColors.surface,
+                          borderColor: conversation.hasUnreadMessages
+                              ? AppColors.primaryBorder
+                              : AppColors.border,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.md,
+                            vertical: AppSpacing.md,
+                          ),
+                          onTap: () => _open(conversation),
+                          child: Row(
+                            children: [
+                              CircleAvatar(
+                                backgroundColor: AppColors.primarySoft,
+                                child: Icon(
+                                  _iconForRole(conversation.role),
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.md),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      conversation.counterpartName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: conversation.hasUnreadMessages
+                                          ? AppTypography.subtitle
+                                          : AppTypography.bodySemibold,
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      conversation.lastMessage?.text ??
+                                          'Sin mensajes todavía',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: AppTypography.helper,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                children: [
+                                  Text(
+                                    _formatTime(conversation.updatedAt),
+                                    style: AppTypography.helper,
+                                  ),
+                                  if (conversation.hasUnreadMessages)
+                                    Container(
+                                      margin: const EdgeInsets.only(top: 4),
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 7,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.accent,
+                                        borderRadius: AppRadius.pillBorder,
+                                      ),
+                                      child: Text(
+                                        '${conversation.unreadCount}',
+                                        style: AppTypography.label.copyWith(
+                                          color: AppColors.onAccent,
+                                          fontSize: 10,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -207,36 +226,19 @@ class _ConversacionesPageState extends State<ConversacionesPage> {
 }
 
 class _EmptyChats extends StatelessWidget {
-  final ColorScheme colorScheme;
-
-  const _EmptyChats({required this.colorScheme});
+  const _EmptyChats();
 
   @override
   Widget build(BuildContext context) {
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.forum_outlined,
-              size: 64,
-              color: colorScheme.primary.withAlpha(120),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Todavía no tienes conversaciones',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            Text(
+      child: SingleChildScrollView(
+        padding: AppSpacing.screenPadding,
+        child: const BdEmptyState(
+          icon: Icons.forum_outlined,
+          title: 'Todavía no tienes conversaciones',
+          message:
               'Abre el chat desde un comercio, una ficha de servicios de '
               'eventos o una entrega en curso.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: colorScheme.onSurfaceVariant),
-            ),
-          ],
         ),
       ),
     );

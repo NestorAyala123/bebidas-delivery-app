@@ -1,20 +1,37 @@
 import 'package:flutter/material.dart';
 
+import '../../../../app/router/app_router.dart';
+import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_tokens.dart';
+import '../../../../app/theme/app_typography.dart';
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/result/result.dart';
+import '../../../../core/widgets/bd_buttons.dart';
+import '../../../../core/widgets/bd_cards.dart';
+import '../../../../core/widgets/bd_feedback.dart';
+import '../../../../core/widgets/bd_navigation.dart';
+import '../../../../core/widgets/bd_quantity_control.dart';
+import '../../../../core/widgets/bd_status_badge.dart';
+import '../../../../core/widgets/bd_text_field.dart';
 import '../../../auth/domain/entities/user_session.dart';
 import '../../../cart/application/use_cases/clear_cart_use_case.dart';
 import '../../../cart/domain/entities/cart.dart';
+import '../../../cart/domain/entities/cart_calculation.dart';
 import '../../../cart/domain/entities/cart_item.dart';
 import '../../../cart/domain/repositories/cart_repository.dart';
+import '../../../location/domain/entities/delivery_destination.dart';
+import '../../../location/presentation/routes/location_routes.dart';
 import '../../../pricing/domain/entities/quantity_pricing_tier.dart';
+import '../../../stores/domain/repositories/store_repository.dart';
+import '../../../stores/presentation/pages/client_stores_page.dart';
 import '../../application/use_cases/create_order_use_case.dart';
 import '../../domain/entities/order_delivery_method.dart';
 import '../../domain/entities/order_payment_method.dart';
 import 'orders_history_page.dart';
+import 'pedido_estado_page.dart';
 
-/// Screen that presents the cart summary, volume discount tier calculation (RN04),
-/// missing container fee deduction (RN05), and order creation in pending state.
+/// Pantalla `CLIENT-04` y `CLIENT-06`: carrito, precios por rango (RN04),
+/// deducción por envases retornables (RN05) y envío de solicitud pendiente.
 class OrderSummaryPage extends StatefulWidget {
   final UserSession session;
   final CreateOrderUseCase? createOrderUseCase;
@@ -84,10 +101,23 @@ class _OrderSummaryPageState extends State<OrderSummaryPage> {
     await _loadCart();
   }
 
+  Future<void> _pickAddressFromMap() async {
+    if (!AppRouter.routes.containsKey(LocationRoutes.seleccionarDestino)) {
+      return;
+    }
+    final selected = await Navigator.pushNamed(
+      context,
+      LocationRoutes.seleccionarDestino,
+    );
+    if (!mounted) return;
+    if (selected is DeliveryDestination) {
+      setState(() {
+        _addressController.text = selected.address;
+      });
+    }
+  }
+
   Future<void> _loadDemoProducts() async {
-    // Demo product with volume pricing tier:
-    // Base price $3.00, but if quantity >= 6, price drops to $2.40.
-    // Returnable container deposit is $0.50 per unit.
     const beerItem = CartItem(
       productId: 'prod-cerveza-especial',
       productName: 'Cerveza Club Premium 330ml (Retornable)',
@@ -157,9 +187,8 @@ class _OrderSummaryPageState extends State<OrderSummaryPage> {
 
     final result = await _createOrderUseCase(input);
 
-    setState(() => _isLoading = false);
-
     if (!mounted) return;
+    setState(() => _isLoading = false);
 
     switch (result) {
       case Success(:final data):
@@ -170,97 +199,149 @@ class _OrderSummaryPageState extends State<OrderSummaryPage> {
         }
         await _loadCart();
 
-        if (mounted) {
-          showDialog(
-            context: context,
-            barrierDismissible: false,
-            builder: (ctx) => AlertDialog(
-              icon: const Icon(
-                Icons.check_circle,
-                color: Colors.green,
-                size: 52,
-              ),
-              title: const Text('¡Pedido Creado!'),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'ID del Pedido: ${data.id}',
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      const Text('Estado: '),
-                      Chip(
-                        label: Text(
-                          data.status.displayName,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        backgroundColor: Colors.orange.shade800,
-                        padding: EdgeInsets.zero,
-                        visualDensity: VisualDensity.compact,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Importe total congelado: \$${data.total.toStringAsFixed(2)}',
-                  ),
-                  const SizedBox(height: 10),
-                  const Text(
-                    'Tu pedido está en estado PENDIENTE, esperando confirmación del comercio.',
-                    style: TextStyle(fontSize: 12, color: Colors.grey),
-                  ),
-                ],
-              ),
-              actions: [
-                FilledButton(
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    Navigator.pushReplacement(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) =>
-                            OrdersHistoryPage(session: widget.session),
-                      ),
-                    );
-                  },
-                  child: const Text('Ver en Historial'),
-                ),
-              ],
+        if (!mounted) return;
+        showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => Dialog(
+            insetPadding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.screenMargin,
+              vertical: AppSpacing.xl,
             ),
-          );
-        }
+            shape: const RoundedRectangleBorder(
+              borderRadius: AppRadius.cardBorder,
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.screenMargin),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 56,
+                        height: 56,
+                        decoration: BoxDecoration(
+                          color: AppColors.primarySoft,
+                          borderRadius: AppRadius.cardBorder,
+                        ),
+                        alignment: Alignment.center,
+                        child: const Icon(
+                          Icons.mark_email_read_outlined,
+                          color: AppColors.primary,
+                          size: 32,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Text(
+                      '¡Pedido Creado!',
+                      style: AppTypography.title,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      'ID del Pedido: ${data.id}',
+                      style: AppTypography.bodySemibold,
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.xs,
+                      children: [
+                        Text('Estado:', style: AppTypography.helper),
+                        BdStatusBadge(
+                          label: data.status.displayName,
+                          tone: BdStatusTone.pending,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                    BdCard(
+                      backgroundColor: AppColors.surfaceMuted,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Importe total congelado: \$${data.total.toStringAsFixed(2)}',
+                            style: AppTypography.bodySemibold,
+                          ),
+                          const SizedBox(height: AppSpacing.xs),
+                          Text(
+                            'Tu pedido está en estado PENDIENTE, esperando confirmación del comercio.',
+                            style: AppTypography.helper,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.lg),
+                    BdPrimaryButton(
+                      label: 'Ver en Historial',
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        Navigator.pushReplacement(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) =>
+                                OrdersHistoryPage(session: widget.session),
+                          ),
+                        );
+                      },
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+                    BdSecondaryButton(
+                      label: 'Seguir pedido',
+                      onPressed: () {
+                        Navigator.pop(ctx);
+                        Navigator.pushReplacement(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => PedidoEstadoPage(orderId: data.id),
+                          ),
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
       case FailureResult(:final failure):
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(backgroundColor: Colors.red, content: Text(failure.message)),
+          SnackBar(
+            backgroundColor: AppColors.error,
+            content: Text(failure.message),
+          ),
         );
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final calculation = _cart.calculateTotals(
       returnedContainers: _returnedContainers,
     );
+    final canExploreStores = sl.isRegistered<StoreRepository>();
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Resumen y Creación de Pedido'),
-        actions: [
+      backgroundColor: AppColors.background,
+      appBar: BdTopBar(
+        eyebrow: 'CLIENT-04 · BEBIDAS DELIVERY',
+        title: 'Carrito y resumen',
+        extraActions: [
           IconButton(
             tooltip: 'Historial de Pedidos',
-            icon: const Icon(Icons.history),
+            icon: const Icon(Icons.history, size: AppSizes.iconMd),
             onPressed: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(
+                MaterialPageRoute<void>(
                   builder: (_) => OrdersHistoryPage(session: widget.session),
                 ),
               );
@@ -268,517 +349,431 @@ class _OrderSummaryPageState extends State<OrderSummaryPage> {
           ),
         ],
       ),
-      body: _cart.isEmpty
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24.0),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.shopping_cart_outlined,
-                      size: 72,
-                      color: Colors.grey.shade400,
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Tu carrito está vacío',
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Agrega productos con precios por rango y envases retornables para comprobar el flujo.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.grey),
-                    ),
-                    const SizedBox(height: 24),
-                    FilledButton.icon(
-                      onPressed: _loadDemoProducts,
-                      icon: const Icon(Icons.add_shopping_cart),
-                      label: const Text('Cargar Artículos de Demostración'),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(16.0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Store header
-                  Card(
-                    color: Colors.blue.shade50,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.storefront, color: Colors.blue.shade700),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              'Comercio: ${_cart.storeId}',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: Colors.blue.shade900,
-                              ),
-                            ),
-                          ),
-                          Chip(
-                            label: Text('${_cart.totalItemCount} ítems'),
-                            backgroundColor: Colors.white,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-
-                  // Items List Header
-                  Text(
-                    'Artículos en tu Pedido (Precios por Rango)',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-
-                  // Cart Items
-                  ..._cart.items.map((item) => _buildCartItemCard(item)),
-
-                  const SizedBox(height: 16),
-
-                  // Returnable Containers Section (RN05)
-                  if (_cart.totalReturnableContainers > 0)
-                    _buildReturnableContainersCard(calculation),
-
-                  const SizedBox(height: 16),
-
-                  // Delivery Address Card
-                  Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: DropdownButtonFormField<OrderDeliveryMethod>(
-                        initialValue: _deliveryMethod,
-                        decoration: const InputDecoration(
-                          labelText: 'Modalidad de entrega',
-                          border: OutlineInputBorder(),
+      body: SafeArea(
+        child: _cart.isEmpty
+            ? Center(
+                child: SingleChildScrollView(
+                  padding: AppSpacing.screenPadding,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 460),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const BdEmptyState(
+                          icon: Icons.shopping_cart_outlined,
+                          title: 'Tu carrito está vacío',
+                          message: 'Agrega productos con precios por rango y envases retornables para comprobar el flujo.',
                         ),
-                        items: const [
-                          DropdownMenuItem(
-                            value: OrderDeliveryMethod.pickup,
-                            child: Text('Retiro en el local'),
-                          ),
-                          DropdownMenuItem(
-                            value: OrderDeliveryMethod.storeDelivery,
-                            child: Text('Delivery propio del comercio'),
-                          ),
-                          DropdownMenuItem(
-                            value: OrderDeliveryMethod.externalDelivery,
-                            child: Text('Repartidor externo'),
+                        const SizedBox(height: AppSpacing.sm),
+                        BdAccentButton(
+                          label: 'Cargar Artículos de Demostración',
+                          icon: Icons.add_shopping_cart,
+                          onPressed: _loadDemoProducts,
+                        ),
+                        if (canExploreStores) ...[
+                          const SizedBox(height: AppSpacing.sm),
+                          BdSecondaryButton(
+                            label: 'Explorar comercios',
+                            icon: Icons.storefront_outlined,
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute<void>(
+                                  builder: (_) =>
+                                      ClientStoresPage(session: widget.session),
+                                ),
+                              ).then((_) => _loadCart());
+                            },
                           ),
                         ],
-                        onChanged: _isLoading
-                            ? null
-                            : (method) {
-                                if (method != null) {
-                                  setState(() => _deliveryMethod = method);
-                                }
-                              },
-                      ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 12),
-
-                  DropdownButtonFormField<OrderPaymentMethod>(
-                    initialValue: _paymentMethod,
-                    decoration: const InputDecoration(
-                      labelText: 'Método de pago',
-                      border: OutlineInputBorder(),
-                    ),
-                    items: OrderPaymentMethod.values
-                        .map(
-                          (method) => DropdownMenuItem(
-                            value: method,
-                            child: Text(method.displayName),
-                          ),
-                        )
-                        .toList(growable: false),
-                    onChanged: _isLoading
-                        ? null
-                        : (method) {
-                            if (method != null) {
-                              setState(() => _paymentMethod = method);
-                            }
-                          },
-                  ),
-                  const SizedBox(height: 12),
-
-                  Card(
-                    elevation: 1,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Row(
+                ),
+              )
+            : SingleChildScrollView(
+                padding: AppSpacing.screenPadding,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 640),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        BdCard(
+                          backgroundColor: AppColors.primarySoft,
+                          borderColor: AppColors.primaryBorder,
+                          child: Row(
                             children: [
-                              Icon(Icons.location_on, color: Colors.deepOrange),
-                              SizedBox(width: 8),
-                              Text(
-                                'Dirección de Entrega',
-                                style: TextStyle(fontWeight: FontWeight.bold),
+                              const Icon(
+                                Icons.storefront_outlined,
+                                color: AppColors.primary,
+                              ),
+                              const SizedBox(width: AppSpacing.md),
+                              Expanded(
+                                child: Text(
+                                  'Comercio: ${_cart.storeId}',
+                                  style: AppTypography.bodySemibold.copyWith(
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              BdStatusBadge(
+                                label: '${_cart.totalItemCount} ítems',
+                                tone: BdStatusTone.accepted,
+                                compact: true,
                               ),
                             ],
                           ),
-                          const SizedBox(height: 10),
-                          TextField(
-                            controller: _addressController,
-                            decoration: const InputDecoration(
-                              hintText: 'Ingresa calle y número',
-                              border: OutlineInputBorder(),
-                              contentPadding: EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 10,
-                              ),
-                            ),
-                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        Text(
+                          'Artículos en tu Pedido (Precios por Rango)',
+                          style: AppTypography.subtitle,
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        ..._cart.items.map(_buildCartItemCard),
+                        if (_cart.totalReturnableContainers > 0) ...[
+                          const SizedBox(height: AppSpacing.md),
+                          _buildReturnableContainersCard(calculation),
                         ],
-                      ),
-                    ),
-                  ),
-
-                  const SizedBox(height: 16),
-
-                  // Price Breakdown Card
-                  _buildTotalsCard(calculation),
-
-                  const SizedBox(height: 24),
-
-                  // Create Order Button
-                  FilledButton(
-                    onPressed: _isLoading ? null : _submitOrder,
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: _isLoading
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Text(
-                            'Confirmar Pedido (Crear como Pendiente)',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                            ),
+                        const SizedBox(height: AppSpacing.md),
+                        BdCard(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                'Entrega y pago',
+                                style: AppTypography.subtitle,
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              DropdownButtonFormField<OrderDeliveryMethod>(
+                                initialValue: _deliveryMethod,
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  labelText: 'Modalidad de entrega',
+                                ),
+                                items: const [
+                                  DropdownMenuItem(
+                                    value: OrderDeliveryMethod.pickup,
+                                    child: Text(
+                                      'Retiro en el local',
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: OrderDeliveryMethod.storeDelivery,
+                                    child: Text(
+                                      'Delivery propio del comercio',
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: OrderDeliveryMethod.externalDelivery,
+                                    child: Text(
+                                      'Repartidor externo',
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                                onChanged: _isLoading
+                                    ? null
+                                    : (method) {
+                                        if (method != null) {
+                                          setState(
+                                            () => _deliveryMethod = method,
+                                          );
+                                        }
+                                      },
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              DropdownButtonFormField<OrderPaymentMethod>(
+                                initialValue: _paymentMethod,
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                  labelText: 'Método de pago',
+                                ),
+                                items: OrderPaymentMethod.values
+                                    .map(
+                                      (method) => DropdownMenuItem(
+                                        value: method,
+                                        child: Text(
+                                          method.displayName,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    )
+                                    .toList(growable: false),
+                                onChanged: _isLoading
+                                    ? null
+                                    : (method) {
+                                        if (method != null) {
+                                          setState(
+                                            () => _paymentMethod = method,
+                                          );
+                                        }
+                                      },
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              BdTextField(
+                                controller: _addressController,
+                                label: 'Dirección de Entrega',
+                                hintText: 'Ingresa calle y número',
+                                prefixIcon: Icons.location_on_outlined,
+                              ),
+                              if (AppRouter.routes.containsKey(
+                                LocationRoutes.seleccionarDestino,
+                              )) ...[
+                                const SizedBox(height: AppSpacing.sm),
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: TextButton.icon(
+                                    icon: const Icon(
+                                      Icons.map_outlined,
+                                      size: AppSizes.iconSm,
+                                    ),
+                                    label: const Text('Seleccionar en mapa'),
+                                    onPressed: _pickAddressFromMap,
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        _buildTotalsCard(calculation),
+                        const SizedBox(height: AppSpacing.lg),
+                        BdPrimaryButton(
+                          label: 'Confirmar Pedido (Crear como Pendiente)',
+                          icon: Icons.check_circle_outline,
+                          isLoading: _isLoading,
+                          onPressed: _submitOrder,
+                        ),
+                      ],
+                    ),
                   ),
-                ],
+                ),
               ),
-            ),
+      ),
     );
   }
 
   Widget _buildCartItemCard(CartItem item) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        item.productName,
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          if (item.hasTierDiscount) ...[
-                            Text(
-                              '\$${item.basePrice.toStringAsFixed(2)}',
-                              style: const TextStyle(
-                                decoration: TextDecoration.lineThrough,
-                                color: Colors.grey,
-                                fontSize: 13,
-                              ),
-                            ),
-                            const SizedBox(width: 6),
-                          ],
-                          Text(
-                            '\$${item.unitPrice.toStringAsFixed(2)} c/u',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w600,
-                              color: item.hasTierDiscount
-                                  ? Colors.green.shade700
-                                  : Colors.black87,
-                            ),
-                          ),
-                          if (item.hasTierDiscount) ...[
-                            const SizedBox(width: 6),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.green.shade100,
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: Text(
-                                'Precio por Rango',
-                                style: TextStyle(
-                                  color: Colors.green.shade900,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                      if (item.isReturnable) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          'Envase retornable (Depósito: \$${item.containerDeposit.toStringAsFixed(2)} c/u)',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: Colors.blueGrey,
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+    return BdCard(
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: AppColors.primarySoft,
+                  borderRadius: AppRadius.fieldBorder,
                 ),
-                Text(
-                  '\$${item.subtotal.toStringAsFixed(2)}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
+                alignment: Alignment.center,
+                child: const Icon(
+                  Icons.local_drink_outlined,
+                  color: AppColors.primary,
+                  size: AppSizes.iconSm,
                 ),
-              ],
-            ),
-            const Divider(),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.end,
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.remove_circle_outline),
-                  onPressed: () =>
-                      _updateItemQuantity(item.productId, item.quantity - 1),
-                ),
-                Text(
-                  '${item.quantity}',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.add_circle_outline),
-                  onPressed: () =>
-                      _updateItemQuantity(item.productId, item.quantity + 1),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildReturnableContainersCard(dynamic calculation) {
-    return Card(
-      color: Colors.amber.shade50,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Colors.amber.shade300),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.recycling, color: Colors.amber.shade900),
-                const SizedBox(width: 8),
-                Text(
-                  'Envases Retornables (RN05)',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: Colors.amber.shade900,
-                    fontSize: 15,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Total de envases requeridos por tu pedido: ${_cart.totalReturnableContainers}',
-              style: const TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Expanded(
-                  child: Text(
-                    'Envases vacíos que entregas al recibir:',
-                    style: TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
-                  ),
-                ),
-                Row(
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    IconButton(
-                      icon: const Icon(Icons.remove),
-                      onPressed: _returnedContainers > 0
-                          ? () => setState(() => _returnedContainers--)
-                          : null,
+                    Text(item.productName, style: AppTypography.bodySemibold),
+                    const SizedBox(height: AppSpacing.xs),
+                    Wrap(
+                      spacing: AppSpacing.sm,
+                      runSpacing: AppSpacing.xs,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (item.hasTierDiscount)
+                          Text(
+                            '\$${item.basePrice.toStringAsFixed(2)}',
+                            style: AppTypography.helper.copyWith(
+                              decoration: TextDecoration.lineThrough,
+                            ),
+                          ),
+                        Text(
+                          '\$${item.unitPrice.toStringAsFixed(2)} c/u',
+                          style: AppTypography.label.copyWith(
+                            color: item.hasTierDiscount
+                                ? AppColors.primary
+                                : AppColors.textPrimary,
+                          ),
+                        ),
+                        if (item.hasTierDiscount)
+                          const BdStatusBadge(
+                            label: 'Precio por Rango',
+                            tone: BdStatusTone.accepted,
+                            compact: true,
+                          ),
+                      ],
                     ),
-                    Text(
-                      '$_returnedContainers',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
+                    if (item.isReturnable) ...[
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        'Envase retornable (Depósito: \$${item.containerDeposit.toStringAsFixed(2)} c/u)',
+                        style: AppTypography.helper,
                       ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.add),
-                      onPressed:
-                          _returnedContainers < _cart.totalReturnableContainers
-                          ? () => setState(() => _returnedContainers++)
-                          : null,
-                    ),
+                    ],
                   ],
                 ),
-              ],
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Text(
+                '\$${item.subtotal.toStringAsFixed(2)}',
+                style: AppTypography.priceSmall.copyWith(
+                  color: AppColors.textPrimary,
+                ),
+              ),
+            ],
+          ),
+          const Divider(height: AppSpacing.lg),
+          Align(
+            alignment: Alignment.centerRight,
+            child: BdQuantityControl(
+              quantity: item.quantity,
+              minQuantity: 0,
+              onChanged: (value) => _updateItemQuantity(item.productId, value),
             ),
-            const Divider(),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Envases faltantes a cobrar:',
-                  style: TextStyle(color: Colors.amber.shade900),
-                ),
-                Text(
-                  '${calculation.missingContainers} envase(s)',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: Colors.amber.shade900,
-                  ),
-                ),
-              ],
-            ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  'Cargo por envases faltantes:',
-                  style: TextStyle(color: Colors.amber.shade900),
-                ),
-                Text(
-                  '\$${calculation.missingContainersFee.toStringAsFixed(2)}',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: Colors.amber.shade900,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildTotalsCard(dynamic calculation) {
-    return Card(
-      elevation: 2,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text('Subtotal productos:'),
-                Text(
-                  '\$${calculation.itemsSubtotal.toStringAsFixed(2)}',
-                  style: const TextStyle(fontWeight: FontWeight.w500),
-                ),
-              ],
-            ),
-            if (calculation.missingContainersFee > 0) ...[
-              const SizedBox(height: 6),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text('Garantía envases faltantes:'),
-                  Text(
-                    '+\$${calculation.missingContainersFee.toStringAsFixed(2)}',
-                    style: const TextStyle(
-                      color: Colors.deepOrange,
-                      fontWeight: FontWeight.w600,
-                    ),
+  Widget _buildReturnableContainersCard(CartCalculation calculation) {
+    return BdCard(
+      backgroundColor: AppColors.accentSoft,
+      borderColor: AppColors.accentBorder,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.recycling_outlined, color: AppColors.accent),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  'Envases Retornables (RN05)',
+                  style: AppTypography.bodySemibold.copyWith(
+                    color: AppColors.accent,
                   ),
-                ],
+                ),
               ),
             ],
-            const Divider(height: 20),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'Total (Precio Congelado):',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                ),
-                Text(
-                  '\$${calculation.total.toStringAsFixed(2)}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 20,
-                    color: Colors.blueAccent,
-                  ),
-                ),
-              ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'Total de envases requeridos por tu pedido: ${_cart.totalReturnableContainers}',
+            style: AppTypography.body,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Wrap(
+            spacing: AppSpacing.md,
+            runSpacing: AppSpacing.sm,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              Text(
+                'Envases vacíos que entregas al recibir:',
+                style: AppTypography.label,
+              ),
+              BdQuantityControl(
+                quantity: _returnedContainers,
+                minQuantity: 0,
+                maxQuantity: _cart.totalReturnableContainers,
+                onChanged: (value) =>
+                    setState(() => _returnedContainers = value),
+              ),
+            ],
+          ),
+          const Divider(height: AppSpacing.xl),
+          _SummaryPairRow(
+            label: 'Envases faltantes a cobrar:',
+            value: '${calculation.missingContainers} envase(s)',
+            valueColor: AppColors.accent,
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          _SummaryPairRow(
+            label: 'Cargo por envases faltantes:',
+            value: '\$${calculation.missingContainersFee.toStringAsFixed(2)}',
+            valueColor: AppColors.accent,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTotalsCard(CartCalculation calculation) {
+    return BdCard(
+      child: Column(
+        children: [
+          _SummaryPairRow(
+            label: 'Subtotal productos:',
+            value: '\$${calculation.itemsSubtotal.toStringAsFixed(2)}',
+          ),
+          if (calculation.missingContainersFee > 0) ...[
+            const SizedBox(height: AppSpacing.xs),
+            _SummaryPairRow(
+              label: 'Garantía envases faltantes:',
+              value:
+                  '+\$${calculation.missingContainersFee.toStringAsFixed(2)}',
+              valueColor: AppColors.accent,
             ),
           ],
-        ),
+          const Divider(height: AppSpacing.lg),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Total (Precio Congelado):',
+                  style: AppTypography.subtitle,
+                ),
+              ),
+              Text(
+                '\$${calculation.total.toStringAsFixed(2)}',
+                style: AppTypography.price.copyWith(fontSize: 20),
+              ),
+            ],
+          ),
+        ],
       ),
+    );
+  }
+}
+
+class _SummaryPairRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color? valueColor;
+
+  const _SummaryPairRow({
+    required this.label,
+    required this.value,
+    this.valueColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(child: Text(label, style: AppTypography.body)),
+        const SizedBox(width: AppSpacing.sm),
+        Text(
+          value,
+          style: AppTypography.bodySemibold.copyWith(
+            color: valueColor ?? AppColors.textPrimary,
+          ),
+        ),
+      ],
     );
   }
 }

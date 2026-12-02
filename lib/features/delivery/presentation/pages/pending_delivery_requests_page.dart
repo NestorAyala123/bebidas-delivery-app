@@ -1,10 +1,19 @@
 import 'package:flutter/material.dart';
 
+import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_tokens.dart';
+import '../../../../app/theme/app_typography.dart';
+import '../../../../core/widgets/bd_buttons.dart';
+import '../../../../core/widgets/bd_cards.dart';
+import '../../../../core/widgets/bd_feedback.dart';
+import '../../../../core/widgets/bd_navigation.dart';
+import '../../../../core/widgets/bd_status_badge.dart';
 import '../../domain/entities/delivery_request.dart';
 import '../../domain/use_cases/get_pending_delivery_requests_use_case.dart';
+import '../utils/delivery_formatters.dart';
 
-/// Pantalla para que el repartidor visualice las solicitudes de delivery pendientes.
-/// 100% desacoplada de infrastructure/, solo consume casos de uso inyectados por constructor.
+/// Pantalla para que el repartidor visualice las solicitudes de delivery pendientes (`DRIVER-02`).
+/// Desacoplada de infrastructure/, solo consume casos de uso inyectados por constructor.
 class PendingDeliveryRequestsPage extends StatefulWidget {
   final GetPendingDeliveryRequestsUseCase getPendingRequestsUseCase;
 
@@ -57,17 +66,19 @@ class _PendingDeliveryRequestsPageState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Solicitudes Pendientes'),
-        actions: [
+      backgroundColor: AppColors.background,
+      appBar: BdTopBar(
+        eyebrow: 'DRIVER-02 · SOLICITUDES',
+        title: 'Solicitudes Pendientes',
+        extraActions: [
           IconButton(
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh, size: AppSizes.iconMd),
             tooltip: 'Refrescar',
             onPressed: _isLoading ? null : _loadPendingRequests,
           ),
         ],
       ),
-      body: _buildBody(),
+      body: SafeArea(child: _buildBody()),
     );
   }
 
@@ -79,101 +90,95 @@ class _PendingDeliveryRequestsPageState
     if (_errorMessage != null) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.error_outline, size: 48, color: Colors.red.shade700),
-              const SizedBox(height: 12),
-              Text(
-                _errorMessage!,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.red.shade900, fontSize: 16),
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton.icon(
+          padding: AppSpacing.screenPadding,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: BdFeedbackBanner(
+              tone: BdFeedbackTone.error,
+              message: _errorMessage!,
+              action: BdPrimaryButton(
+                label: 'Reintentar',
+                icon: Icons.refresh,
+                fullWidth: false,
                 onPressed: _loadPendingRequests,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Reintentar'),
               ),
-            ],
+            ),
           ),
         ),
       );
     }
 
     if (_requests.isEmpty) {
-      return const Center(
-        child: Text('No hay solicitudes pendientes disponibles'),
+      return const BdEmptyState(
+        icon: Icons.inbox_outlined,
+        title: 'Sin solicitudes',
+        message: 'No hay solicitudes pendientes disponibles',
       );
     }
 
-    return ListView.builder(
-      padding: const EdgeInsets.all(12),
+    return ListView.separated(
+      padding: AppSpacing.screenPadding,
       itemCount: _requests.length,
+      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.md),
       itemBuilder: (context, index) {
         final request = _requests[index];
-        return Card(
-          margin: const EdgeInsets.only(bottom: 12),
-          child: Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Solicitud #${request.id}',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
+        return Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: BdCard(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.xs,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        'Solicitud #${request.id}',
+                        style: AppTypography.subtitle,
                       ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
+                      const BdStatusBadge(
+                        label: 'Pendiente',
+                        tone: BdStatusTone.pending,
+                        compact: true,
                       ),
-                      decoration: BoxDecoration(
-                        color: Colors.blue.shade50,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        'Pendiente',
-                        style: TextStyle(
-                          color: Colors.blue.shade800,
-                          fontSize: 12,
+                    ],
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    'Origen: ${request.originAddress}',
+                    style: AppTypography.body,
+                  ),
+                  const SizedBox(height: AppSpacing.xs),
+                  Text(
+                    'Destino: ${request.destinationAddress}',
+                    style: AppTypography.body,
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  const Divider(height: 1, color: AppColors.border),
+                  const SizedBox(height: AppSpacing.md),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          request.distanceInKm != null
+                              ? '${request.distanceInKm} km'
+                              : 'Distancia no especificada',
+                          style: AppTypography.helper,
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Text('Origen: ${request.originAddress}'),
-                const SizedBox(height: 4),
-                Text('Destino: ${request.destinationAddress}'),
-                const Divider(height: 16),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      request.distanceInKm != null
-                          ? '${request.distanceInKm} km'
-                          : 'Distancia no especificada',
-                      style: const TextStyle(color: Colors.grey),
-                    ),
-                    Text(
-                      '\$${request.referenceFare.toStringAsFixed(2)}',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                        color: Colors.green,
+                      Text(
+                        formatMoney(request.referenceFare),
+                        style: AppTypography.price.copyWith(
+                          color: AppColors.accent,
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
           ),
         );

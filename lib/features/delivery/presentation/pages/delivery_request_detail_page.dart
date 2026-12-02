@@ -1,6 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_tokens.dart';
+import '../../../../app/theme/app_typography.dart';
 import '../../../../core/di/service_locator.dart';
+import '../../../../core/widgets/bd_buttons.dart';
+import '../../../../core/widgets/bd_cards.dart';
+import '../../../../core/widgets/bd_feedback.dart';
+import '../../../../core/widgets/bd_navigation.dart';
+import '../../../chat/domain/entities/chat_conversation.dart';
+import '../../../chat/presentation/chat_launcher.dart';
+import '../../../ratings/domain/entities/rating.dart';
 import '../../../users/domain/entities/identity_contract.dart';
 import '../../../users/domain/entities/role.dart';
 import '../../domain/entities/delivery_offer.dart';
@@ -8,24 +18,20 @@ import '../../domain/entities/delivery_request.dart';
 import '../../domain/entities/delivery_status.dart';
 import '../../domain/entities/offer_status.dart';
 import '../../domain/use_cases/accept_delivery_offer_use_case.dart';
+import '../../domain/use_cases/adjust_customer_delivery_offer_use_case.dart';
 import '../../domain/use_cases/get_delivery_offers_use_case.dart';
 import '../../domain/use_cases/get_delivery_rating_use_case.dart';
-import '../../domain/use_cases/reject_delivery_offer_use_case.dart';
 import '../../domain/use_cases/register_delivery_rating_use_case.dart';
+import '../../domain/use_cases/reject_delivery_offer_use_case.dart';
 import '../../domain/use_cases/submit_delivery_offer_use_case.dart';
 import '../../domain/use_cases/update_delivery_status_use_case.dart';
-import '../../domain/use_cases/adjust_customer_delivery_offer_use_case.dart';
-import '../../../ratings/domain/entities/rating.dart';
 import '../utils/delivery_formatters.dart';
 import '../widgets/delivery_offer_card.dart';
 import '../widgets/delivery_rating_stars.dart';
 import '../widgets/delivery_status_chip.dart';
 
-/// Detalle de una solicitud de delivery con su negociación:
-/// comparación de ofertas, envío de propuestas y aceptación/rechazo.
-///
-/// La pantalla no decide reglas de negocio: delega en los casos de uso. Las
-/// condiciones que se evalúan aquí solo controlan qué acciones se muestran.
+/// Detalle de oferta (`DRIVER-03`), propuesta de tarifa (`DRIVER-04`) y
+/// seguimiento de entrega asignada (`DRIVER-05`).
 class DeliveryRequestDetailPage extends StatefulWidget {
   final DeliveryRequest request;
   final IdentityContract identity;
@@ -123,8 +129,6 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
   List<DeliveryOffer> get _myOffers =>
       _offers.where((o) => o.driverId == widget.identity.id).toList();
 
-  /// Refleja en la interfaz el límite de 2 ofertas y la prohibición de tener
-  /// dos pendientes simultáneas. La validación definitiva sigue en el caso de uso.
   bool get _canSubmitOffer {
     if (!_isDriver || !_isPendingRequest) return false;
     final mine = _myOffers;
@@ -212,9 +216,7 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
     final useCase = _getDeliveryRating;
     if (useCase == null) return;
 
-    setState(() {
-      _isRatingLoading = true;
-    });
+    setState(() => _isRatingLoading = true);
 
     try {
       final result = await useCase(
@@ -223,23 +225,12 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
       );
 
       if (!mounted) return;
-
-      if (result.isSuccess) {
-        setState(() {
-          _rating = result.dataOrNull;
-          _isRatingLoading = false;
-        });
-      } else {
-        setState(() {
-          _isRatingLoading = false;
-        });
-      }
+      setState(() {
+        if (result.isSuccess) _rating = result.dataOrNull;
+        _isRatingLoading = false;
+      });
     } catch (_) {
-      if (mounted) {
-        setState(() {
-          _isRatingLoading = false;
-        });
-      }
+      if (mounted) setState(() => _isRatingLoading = false);
     }
   }
 
@@ -260,11 +251,7 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
         customerIdentity: widget.identity,
       );
 
-      if (!mounted) {
-        setState(() => _isRatingSubmitting = false);
-        return;
-      }
-
+      if (!mounted) return;
       setState(() => _isRatingSubmitting = false);
 
       if (result.isSuccess) {
@@ -292,12 +279,9 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
     );
 
     if (input == null) return;
-
     await _submitRating(input.score, input.comment);
   }
 
-  /// Ordena para comparar: pendientes primero y, dentro de ellas, la tarifa
-  /// más baja primero. Las ofertas cerradas quedan al final.
   List<DeliveryOffer> _sortOffers(List<DeliveryOffer> offers) {
     final sorted = [...offers];
     sorted.sort((a, b) {
@@ -315,26 +299,18 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
       offer.status == OfferStatus.pending &&
       !offer.isExpired();
 
-  Future<void> _submitOfferAction() async {
-    final input = await showDialog<_OfferInput>(
-      context: context,
-      builder: (_) => const _SubmitOfferDialog(),
-    );
-
-    if (input == null || !mounted) return;
-
+  Future<void> _submitOfferWithValues(String amount, String? comment) async {
     setState(() => _isWorking = true);
 
     final result = await _submitOffer(
       deliveryRequestId: _request.id,
       driverId: widget.identity.id,
       driverIdentity: widget.identity,
-      offeredFareText: input.amount,
-      comment: input.comment.trim().isEmpty ? null : input.comment.trim(),
+      offeredFareText: amount,
+      comment: comment?.trim().isEmpty ?? true ? null : comment!.trim(),
     );
 
     if (!mounted) return;
-
     setState(() => _isWorking = false);
 
     if (result.isSuccess) {
@@ -345,6 +321,16 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
         result.failureOrNull?.message ?? 'No se pudo enviar la oferta.',
       );
     }
+  }
+
+  Future<void> _submitOfferAction() async {
+    final input = await showDialog<_OfferInput>(
+      context: context,
+      builder: (_) => _SubmitOfferDialog(referenceFare: _request.referenceFare),
+    );
+
+    if (input == null || !mounted) return;
+    await _submitOfferWithValues(input.amount, input.comment);
   }
 
   Future<void> _respondToOffer(
@@ -418,8 +404,6 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
       }
     }
 
-    // Refresca estados posibles: oferta descartada por indisponibilidad,
-    // ofertas rivales cerradas o rechazo aplicado.
     if (mounted) {
       await _loadOffers();
     }
@@ -452,51 +436,14 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
   Future<void> _showAdjustOfferDialog() async {
     final initialVal = (_request.initialCustomerOffer ?? _request.referenceFare)
         .toStringAsFixed(2);
-    final textController = TextEditingController(text: initialVal);
-    final confirmed = await showDialog<bool>(
+    final rawValue = await showDialog<String>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
-        title: const Text('Ajustar oferta de entrega'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Aumenta tu propuesta para atraer repartidores disponibles en la zona.',
-              style: TextStyle(fontSize: 13),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const Key('input-adjust-offer'),
-              controller: textController,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: const InputDecoration(
-                labelText: 'Nueva oferta (\$)',
-                prefixText: '\$ ',
-                border: OutlineInputBorder(),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            key: const Key('btn-confirm-adjust-offer'),
-            onPressed: () => Navigator.pop(dialogCtx, true),
-            child: const Text('Guardar oferta'),
-          ),
-        ],
-      ),
+      builder: (_) => _AdjustOfferDialog(initialValue: initialVal),
     );
 
-    if (confirmed != true || !mounted) return;
+    if (rawValue == null || !mounted) return;
 
-    final parsed = double.tryParse(textController.text.trim());
+    final parsed = double.tryParse(rawValue.trim().replaceAll(',', '.'));
     if (parsed == null || parsed <= 0) {
       _showSnackBar('Ingresa un valor numérico válido mayor a 0.');
       return;
@@ -542,7 +489,7 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
           ),
           FilledButton(
             key: const Key('btn-confirm-cancel'),
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
             onPressed: () => Navigator.pop(dialogCtx, true),
             child: const Text('Confirmar cancelación'),
           ),
@@ -576,6 +523,26 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
     }
   }
 
+  void _openDeliveryChat() {
+    final counterpartId = _isDriver
+        ? _request.customerId
+        : _request.assignedDriverId;
+    if (counterpartId == null || counterpartId.isEmpty) return;
+    ChatLauncher.open(
+      context,
+      counterpartId: counterpartId,
+      counterpartName: _isDriver
+          ? 'Cliente ${_request.customerId}'
+          : 'Repartidor',
+      role: ChatPeerRole.driver,
+      contextId: _request.orderId,
+      contextLabel:
+          '${_request.originAddress} → ${_request.destinationAddress}',
+      userId: widget.identity.id,
+      userName: widget.identity.displayName,
+    );
+  }
+
   void _showSnackBar(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -584,18 +551,24 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    final eyebrow = _request.assignedDriverId != null
+        ? 'DRIVER-05 · ENTREGA ASIGNADA'
+        : 'DRIVER-03 · DETALLE DE OFERTA';
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Negociación de Delivery'),
-        actions: [
+      backgroundColor: AppColors.background,
+      appBar: BdTopBar(
+        eyebrow: eyebrow,
+        title: 'Negociación de Delivery',
+        extraActions: [
           IconButton(
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh, size: AppSizes.iconMd),
             tooltip: 'Refrescar',
             onPressed: _isLoading || _isWorking ? null : _loadOffers,
           ),
         ],
       ),
-      body: _buildBody(),
+      body: SafeArea(child: _buildBody()),
     );
   }
 
@@ -607,24 +580,19 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
     if (_errorMessage != null) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.error_outline, size: 48, color: Colors.red.shade700),
-              const SizedBox(height: 12),
-              Text(
-                _errorMessage!,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.red.shade900, fontSize: 16),
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton.icon(
+          padding: AppSpacing.screenPadding,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: BdFeedbackBanner(
+              tone: BdFeedbackTone.error,
+              message: _errorMessage!,
+              action: BdPrimaryButton(
+                label: 'Reintentar',
+                icon: Icons.refresh,
+                fullWidth: false,
                 onPressed: _loadOffers,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Reintentar'),
               ),
-            ],
+            ),
           ),
         ),
       );
@@ -637,22 +605,35 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
           child: RefreshIndicator(
             onRefresh: _loadOffers,
             child: ListView(
-              padding: const EdgeInsets.all(12),
+              padding: AppSpacing.screenPadding,
               children: [
-                _buildRequestCard(),
-                const SizedBox(height: 8),
-                _buildOperationalLifecycleCard(),
-                const SizedBox(height: 8),
-                _buildNegotiationSummary(),
-                const SizedBox(height: 8),
-                _buildRatingSection(),
-                const SizedBox(height: 8),
-                _buildOffersHeader(),
-                ..._buildOffers(),
-                const SizedBox(height: 8),
-                _buildDriverActions(),
-                _buildRequesterHint(),
-                const SizedBox(height: 24),
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 620),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildRequestCard(),
+                        const SizedBox(height: AppSpacing.md),
+                        _buildOperationalLifecycleCard(),
+                        if (_request.assignedDriverId != null ||
+                            _request.status.isTerminal)
+                          const SizedBox(height: AppSpacing.md),
+                        _buildNegotiationSummary(),
+                        const SizedBox(height: AppSpacing.md),
+                        _buildRatingSection(),
+                        if (_request.status == DeliveryStatus.delivered)
+                          const SizedBox(height: AppSpacing.md),
+                        _buildOffersHeader(),
+                        ..._buildOffers(),
+                        const SizedBox(height: AppSpacing.sm),
+                        _buildDriverActions(),
+                        _buildRequesterHint(),
+                        const SizedBox(height: AppSpacing.xl),
+                      ],
+                    ),
+                  ),
+                ),
               ],
             ),
           ),
@@ -662,67 +643,105 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
   }
 
   Widget _buildRequestCard() {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    return BdCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text('Solicitud #${_request.id}', style: AppTypography.title),
+              DeliveryStatusChip(status: _request.status),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Pedido asociado: ${_request.orderId}',
+            style: AppTypography.helper,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            decoration: BoxDecoration(
+              color: AppColors.primarySoft,
+              borderRadius: AppRadius.fieldBorder,
+              border: Border.all(color: AppColors.primaryBorder),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(
-                  child: Text(
-                    'Solicitud #${_request.id}',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.route_outlined,
+                      size: AppSizes.iconSm,
+                      color: AppColors.primary,
                     ),
-                  ),
+                    const SizedBox(width: AppSpacing.xs),
+                    Expanded(
+                      child: Text(
+                        'Mapa ilustrativo · sin GPS real',
+                        style: AppTypography.label.copyWith(
+                          color: AppColors.primary,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                DeliveryStatusChip(status: _request.status),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text('Pedido asociado: ${_request.orderId}'),
-            const Divider(height: 20),
-            Text('Origen: ${_request.originAddress}'),
-            const SizedBox(height: 4),
-            Text('Destino: ${_request.destinationAddress}'),
-            const SizedBox(height: 4),
-            Text('Modalidad: ${deliveryModeLabel(_request.deliveryMode.name)}'),
-            const SizedBox(height: 4),
-            Text(
-              _request.distanceInKm != null
-                  ? 'Distancia: ${_request.distanceInKm} km'
-                  : 'Distancia no especificada',
-            ),
-            const Divider(height: 20),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text('Tarifa de referencia'),
+                const SizedBox(height: AppSpacing.sm),
                 Text(
-                  formatMoney(_request.referenceFare),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                    color: Colors.green,
-                  ),
+                  'Origen: ${_request.originAddress}',
+                  style: AppTypography.body,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  'Destino: ${_request.destinationAddress}',
+                  style: AppTypography.body,
                 ),
               ],
             ),
-          ],
-        ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Text(
+            'Modalidad: ${deliveryModeLabel(_request.deliveryMode.name)}',
+            style: AppTypography.helper,
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            _request.distanceInKm != null
+                ? 'Distancia: ${_request.distanceInKm} km'
+                : 'Distancia no especificada',
+            style: AppTypography.helper,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          const Divider(height: 1, color: AppColors.border),
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Tarifa de referencia',
+                  style: AppTypography.bodySemibold,
+                ),
+              ),
+              Text(
+                formatMoney(_request.referenceFare),
+                style: AppTypography.price.copyWith(color: AppColors.accent),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildNegotiationSummary() {
-    final (color, icon, title, lines) = switch (_request.status) {
+    final (tone, title, lines) = switch (_request.status) {
       DeliveryStatus.pendingOffer => (
-        Colors.blue.shade50,
-        Icons.handshake_outlined,
+        BdFeedbackTone.info,
         'Negociación en curso',
         [
           '${_offers.where((o) => o.isPending).length} oferta(s) pendiente(s) de respuesta.',
@@ -730,55 +749,39 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
         ],
       ),
       DeliveryStatus.cancelled => (
-        Colors.grey.shade200,
-        Icons.block,
+        BdFeedbackTone.error,
         'Solicitud cancelada',
         ['No se admiten nuevas ofertas ni asignaciones.'],
       ),
       DeliveryStatus.delivered => (
-        Colors.green.shade50,
-        Icons.check_circle_outline,
+        BdFeedbackTone.success,
         'Entrega completada',
         _assignmentLines(),
       ),
-      _ => (
-        Colors.green.shade50,
-        Icons.assignment_turned_in_outlined,
-        'Repartidor asignado',
-        _assignmentLines(),
-      ),
+      _ => (BdFeedbackTone.success, 'Repartidor asignado', _assignmentLines()),
     };
 
-    return Card(
-      color: color,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, color: Colors.grey.shade800),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+    final textColor = tone == BdFeedbackTone.error
+        ? AppColors.error
+        : AppColors.textPrimary;
+
+    return BdFeedbackBanner(
+      tone: tone,
+      title: title,
+      message: lines.first,
+      action: lines.length <= 1
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final line in lines.skip(1)) ...[
                   Text(
-                    title,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 15,
-                    ),
+                    line,
+                    style: AppTypography.helper.copyWith(color: textColor),
                   ),
-                  for (final line in lines) ...[
-                    const SizedBox(height: 4),
-                    Text(line),
-                  ],
                 ],
-              ),
+              ],
             ),
-          ],
-        ),
-      ),
     );
   }
 
@@ -806,7 +809,7 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
 
     if (_isRatingLoading) {
       return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 8),
+        padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
         child: Center(child: CircularProgressIndicator()),
       );
     }
@@ -817,107 +820,91 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
 
     final canRateAsClient =
         widget.identity.rbacRole == Role.client && _isOwnerRequester;
-
-    if (!canRateAsClient) {
-      // El repartidor puede ver la calificación registrada; si aún no existe,
-      // no se expone el formulario de calificación.
-      return const SizedBox.shrink();
-    }
+    if (!canRateAsClient) return const SizedBox.shrink();
 
     return _buildRatingForm();
   }
 
   Widget _buildRegisteredRatingCard() {
     final rating = _rating!;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Row(
-              children: [
-                Icon(Icons.star, color: Colors.amber, size: 20),
-                SizedBox(width: 8),
-                Text(
-                  'Calificación registrada',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: List.generate(
-                5,
-                (index) => Icon(
-                  Icons.star,
-                  size: 22,
-                  color: index < rating.score
-                      ? Colors.amber
-                      : Colors.grey.shade300,
-                ),
+    return BdCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.star, color: AppColors.accent, size: 20),
+              const SizedBox(width: AppSpacing.sm),
+              Text('Calificación registrada', style: AppTypography.subtitle),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: List.generate(
+              5,
+              (index) => Icon(
+                Icons.star,
+                size: 22,
+                color: index < rating.score
+                    ? AppColors.accent
+                    : AppColors.border,
               ),
             ),
-            const SizedBox(height: 8),
-            Text('Puntuación: ${rating.score} / 5'),
-            if (rating.hasComment) ...[
-              const SizedBox(height: 4),
-              Text('Comentario: ${rating.comment}'),
-            ],
-            const SizedBox(height: 4),
-            Text('Fecha: ${formatDateTime(rating.createdAt)}'),
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text('Puntuación: ${rating.score} / 5', style: AppTypography.body),
+          if (rating.hasComment) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text('Comentario: ${rating.comment}', style: AppTypography.body),
           ],
-        ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Fecha: ${formatDateTime(rating.createdAt)}',
+            style: AppTypography.helper,
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildRatingForm() {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Calificar al repartidor',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'La entrega se completó exitosamente. Califica la experiencia.',
-              style: TextStyle(fontSize: 14),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: 220,
-              child: FilledButton(
-                key: const Key('open-rating-dialog'),
-                onPressed: _isRatingSubmitting ? null : _showRateDialog,
-                child: const Text('Calificar entrega'),
-              ),
-            ),
-          ],
-        ),
+    return BdCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Calificar al repartidor', style: AppTypography.subtitle),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'La entrega se completó exitosamente. Califica la experiencia.',
+            style: AppTypography.body,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          BdPrimaryButton(
+            key: const Key('open-rating-dialog'),
+            label: 'Calificar entrega',
+            icon: Icons.star_outline,
+            fullWidth: false,
+            onPressed: _isRatingSubmitting ? null : _showRateDialog,
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildOffersHeader() {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             'Ofertas recibidas (${_offers.length})',
-            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+            style: AppTypography.subtitle,
           ),
-          const SizedBox(height: 4),
-          const Text(
-            'Comparación por tarifa: primero las propuestas pendientes, '
-            'de menor a mayor precio.',
-            style: TextStyle(fontSize: 12, color: Colors.grey),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Comparación por tarifa: primero las propuestas pendientes, de menor a mayor precio.',
+            style: AppTypography.helper,
           ),
         ],
       ),
@@ -928,89 +915,83 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
     if (_offers.isEmpty) {
       if (!_isDriver && _isOwnerRequester && _isPendingRequest) {
         return [
-          Card(
+          BdCard(
             key: const Key('card-contingency-no-drivers'),
-            color: Colors.amber.shade50,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                children: [
-                  Icon(
-                    Icons.search_off,
-                    size: 40,
-                    color: Colors.orange.shade800,
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Aún no se reciben ofertas de repartidores disponibles.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'Puedes actualizar la búsqueda, ajustar tu oferta para motivar a repartidores en la zona o cancelar la solicitud.',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 13, color: Colors.black87),
-                  ),
-                  const SizedBox(height: 14),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    alignment: WrapAlignment.center,
-                    children: [
-                      OutlinedButton.icon(
-                        key: const Key('btn-retry-search'),
-                        onPressed: _isWorking ? null : _loadOffers,
-                        icon: const Icon(Icons.refresh),
-                        label: const Text('Actualizar búsqueda'),
+            backgroundColor: AppColors.accentSoft,
+            borderColor: AppColors.accentBorder,
+            child: Column(
+              children: [
+                const Icon(Icons.search_off, size: 40, color: AppColors.accent),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  'Aún no se reciben ofertas de repartidores disponibles.',
+                  textAlign: TextAlign.center,
+                  style: AppTypography.bodySemibold,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  'Puedes actualizar la búsqueda, ajustar tu oferta para motivar a repartidores en la zona o cancelar la solicitud.',
+                  textAlign: TextAlign.center,
+                  style: AppTypography.helper,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.sm,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    BdSecondaryButton(
+                      key: const Key('btn-retry-search'),
+                      onPressed: _isWorking ? null : _loadOffers,
+                      icon: Icons.refresh,
+                      label: 'Actualizar búsqueda',
+                      fullWidth: false,
+                    ),
+                    BdPrimaryButton(
+                      key: const Key('btn-adjust-offer'),
+                      onPressed: _isWorking ? null : _showAdjustOfferDialog,
+                      icon: Icons.tune,
+                      label: 'Ajustar oferta',
+                      fullWidth: false,
+                    ),
+                    TextButton.icon(
+                      key: const Key('btn-cancel-request'),
+                      onPressed: _isWorking ? null : _cancelRequestAction,
+                      icon: const Icon(
+                        Icons.cancel_outlined,
+                        color: AppColors.error,
                       ),
-                      FilledButton.tonalIcon(
-                        key: const Key('btn-adjust-offer'),
-                        onPressed: _isWorking ? null : _showAdjustOfferDialog,
-                        icon: const Icon(Icons.tune),
-                        label: const Text('Ajustar oferta'),
+                      label: const Text(
+                        'Cancelar solicitud',
+                        style: TextStyle(color: AppColors.error),
                       ),
-                      TextButton.icon(
-                        key: const Key('btn-cancel-request'),
-                        onPressed: _isWorking ? null : _cancelRequestAction,
-                        icon: const Icon(
-                          Icons.cancel_outlined,
-                          color: Colors.red,
-                        ),
-                        label: const Text(
-                          'Cancelar solicitud',
-                          style: TextStyle(color: Colors.red),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+                    ),
+                  ],
+                ),
+              ],
             ),
           ),
         ];
       }
 
       return [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              children: [
-                Icon(
-                  Icons.local_offer_outlined,
-                  size: 40,
-                  color: Colors.grey.shade600,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  _isDriver
-                      ? 'Aún no hay ofertas. Envía la primera propuesta.'
-                      : 'Aún no hay ofertas para esta solicitud.',
-                  textAlign: TextAlign.center,
-                ),
-              ],
-            ),
+        BdCard(
+          child: Column(
+            children: [
+              const Icon(
+                Icons.local_offer_outlined,
+                size: 36,
+                color: AppColors.textSecondary,
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Text(
+                _isDriver
+                    ? 'Aún no hay ofertas. Envía la primera propuesta.'
+                    : 'Aún no hay ofertas para esta solicitud.',
+                textAlign: TextAlign.center,
+                style: AppTypography.body,
+              ),
+            ],
           ),
         ),
       ];
@@ -1018,13 +999,16 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
 
     return _offers
         .map(
-          (offer) => DeliveryOfferCard(
-            offer: offer,
-            isBestOffer: offer.id == _bestOfferId,
-            canRespond: _canRespondTo(offer),
-            isWorking: _isWorking,
-            onAccept: () => _respondToOffer(offer, accept: true),
-            onReject: () => _respondToOffer(offer, accept: false),
+          (offer) => Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: DeliveryOfferCard(
+              offer: offer,
+              isBestOffer: offer.id == _bestOfferId,
+              canRespond: _canRespondTo(offer),
+              isWorking: _isWorking,
+              onAccept: () => _respondToOffer(offer, accept: true),
+              onReject: () => _respondToOffer(offer, accept: false),
+            ),
           ),
         )
         .toList();
@@ -1066,98 +1050,92 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
       _ => ('', Icons.check),
     };
 
-    return Card(
+    return BdCard(
       key: const Key('card-operational-lifecycle'),
-      elevation: 2,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.timeline, color: Colors.indigo),
-                const SizedBox(width: 8),
-                const Expanded(
-                  child: Text(
-                    'Seguimiento operativo',
-                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.timeline, color: AppColors.primary),
+                  const SizedBox(width: AppSpacing.sm),
+                  Flexible(
+                    child: Text(
+                      'Seguimiento operativo',
+                      style: AppTypography.subtitle,
+                    ),
                   ),
-                ),
-                DeliveryStatusChip(status: _request.status),
-              ],
+                ],
+              ),
+              DeliveryStatusChip(status: _request.status),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          _buildLifecycleStepProgress(),
+          if (isAssignedDriver && nextStatus != null) ...[
+            const SizedBox(height: AppSpacing.md),
+            const Divider(height: 1, color: AppColors.border),
+            const SizedBox(height: AppSpacing.md),
+            BdPrimaryButton(
+              key: const Key('btn-advance-status'),
+              onPressed: _isWorking
+                  ? null
+                  : () => _advanceDeliveryStatus(nextStatus),
+              icon: actionIcon,
+              label: actionLabel,
             ),
-            const SizedBox(height: 12),
-            _buildLifecycleStepProgress(),
-            if (isAssignedDriver && nextStatus != null) ...[
-              const Divider(height: 24),
-              SizedBox(
-                width: double.infinity,
-                child: FilledButton.icon(
-                  key: const Key('btn-advance-status'),
-                  onPressed: _isWorking
-                      ? null
-                      : () => _advanceDeliveryStatus(nextStatus),
-                  icon: Icon(actionIcon),
-                  label: Text(actionLabel),
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                ),
-              ),
-            ],
-            if (_request.status == DeliveryStatus.delivered) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: Colors.green.shade50,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.check_circle, color: Colors.green.shade700),
-                    const SizedBox(width: 8),
-                    const Expanded(
-                      child: Text(
-                        '¡Entrega completada exitosamente!',
-                        style: TextStyle(
-                          color: Colors.green,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            if (_request.status == DeliveryStatus.cancelled) ...[
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: Colors.red.shade50,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  children: [
-                    Icon(Icons.cancel, color: Colors.red.shade700),
-                    const SizedBox(width: 8),
-                    const Expanded(
-                      child: Text(
-                        'Esta entrega fue cancelada.',
-                        style: TextStyle(
-                          color: Colors.red,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+            const SizedBox(height: AppSpacing.sm),
+            BdSecondaryButton(
+              key: const Key('btn-active-delivery-chat'),
+              label: 'Chat de la entrega activa',
+              icon: Icons.chat_bubble_outline,
+              onPressed: _openDeliveryChat,
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            const BdFeedbackBanner(
+              tone: BdFeedbackTone.info,
+              message: 'Acciones progresivas: no se pueden saltar etapas. Chat disponible solo mientras la asignación esté activa.',
+            ),
           ],
-        ),
+          if (_request.status == DeliveryStatus.delivered) ...[
+            const SizedBox(height: AppSpacing.md),
+            const BdFeedbackBanner(
+              tone: BdFeedbackTone.success,
+              message: '¡Entrega completada exitosamente!',
+            ),
+          ],
+          if (_request.status == DeliveryStatus.cancelled) ...[
+            const SizedBox(height: AppSpacing.md),
+            const BdFeedbackBanner(
+              tone: BdFeedbackTone.error,
+              message: 'Esta entrega fue cancelada.',
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStepAvatar({
+    required bool isCompleted,
+    required bool isCurrent,
+  }) {
+    return CircleAvatar(
+      radius: isCurrent ? 12 : 10,
+      backgroundColor: isCompleted
+          ? (isCurrent ? AppColors.primary : AppColors.primarySoft)
+          : AppColors.border,
+      child: Icon(
+        isCompleted ? Icons.check : Icons.circle,
+        size: isCurrent ? 14 : 10,
+        color: (isCompleted && !isCurrent) ? AppColors.primary : Colors.white,
       ),
     );
   }
@@ -1173,48 +1151,85 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
 
     final currentIndex = steps.indexWhere((s) => s.$1 == _request.status);
 
-    return Row(
-      children: List.generate(steps.length * 2 - 1, (index) {
-        if (index.isOdd) {
-          final stepIndex = index ~/ 2;
-          final isCompleted = currentIndex >= 0 && stepIndex < currentIndex;
-          return Expanded(
-            child: Container(
-              height: 3,
-              color: isCompleted ? Colors.indigo : Colors.grey.shade300,
-            ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 360) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: List.generate(steps.length, (stepIndex) {
+              final isCompleted =
+                  currentIndex >= 0 && stepIndex <= currentIndex;
+              final isCurrent = currentIndex == stepIndex;
+              final isLast = stepIndex == steps.length - 1;
+
+              return Padding(
+                padding: EdgeInsets.only(bottom: isLast ? 0 : AppSpacing.sm),
+                child: Row(
+                  children: [
+                    _buildStepAvatar(
+                      isCompleted: isCompleted,
+                      isCurrent: isCurrent,
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        steps[stepIndex].$2,
+                        style: AppTypography.helper.copyWith(
+                          fontWeight: isCurrent
+                              ? FontWeight.w700
+                              : FontWeight.w400,
+                          color: isCurrent
+                              ? AppColors.primary
+                              : AppColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
           );
         }
-        final stepIndex = index ~/ 2;
-        final isCompleted = currentIndex >= 0 && stepIndex <= currentIndex;
-        final isCurrent = currentIndex == stepIndex;
 
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            CircleAvatar(
-              radius: isCurrent ? 12 : 10,
-              backgroundColor: isCompleted
-                  ? (isCurrent ? Colors.indigo : Colors.indigo.shade300)
-                  : Colors.grey.shade300,
-              child: Icon(
-                isCompleted ? Icons.check : Icons.circle,
-                size: isCurrent ? 14 : 10,
-                color: Colors.white,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              steps[stepIndex].$2,
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: isCurrent ? FontWeight.bold : FontWeight.normal,
-                color: isCurrent ? Colors.indigo : Colors.grey.shade700,
-              ),
-            ),
-          ],
+        return Row(
+          children: List.generate(steps.length * 2 - 1, (index) {
+            if (index.isOdd) {
+              final stepIndex = index ~/ 2;
+              final isCompleted = currentIndex >= 0 && stepIndex < currentIndex;
+              return Expanded(
+                child: Container(
+                  height: 3,
+                  color: isCompleted ? AppColors.primary : AppColors.border,
+                ),
+              );
+            }
+            final stepIndex = index ~/ 2;
+            final isCompleted = currentIndex >= 0 && stepIndex <= currentIndex;
+            final isCurrent = currentIndex == stepIndex;
+
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _buildStepAvatar(
+                  isCompleted: isCompleted,
+                  isCurrent: isCurrent,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  steps[stepIndex].$2,
+                  style: AppTypography.helper.copyWith(
+                    fontSize: 10,
+                    fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w400,
+                    color: isCurrent
+                        ? AppColors.primary
+                        : AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            );
+          }),
         );
-      }),
+      },
     );
   }
 
@@ -1222,33 +1237,40 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
     if (!_isDriver || !_isPendingRequest) return const SizedBox.shrink();
 
     if (_canSubmitOffer) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: FilledButton.icon(
-          key: const Key('submit-offer'),
-          onPressed: _isWorking ? null : _submitOfferAction,
-          icon: const Icon(Icons.send),
-          label: Text(_offerButtonLabel),
-        ),
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const BdFeedbackBanner(
+            tone: BdFeedbackTone.info,
+            message: 'Aceptar envía tu disponibilidad. La asignación depende de selección única y confirmación atómica del comercio.',
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          BdPrimaryButton(
+            key: const Key('submit-offer'),
+            onPressed: _isWorking ? null : _submitOfferAction,
+            icon: Icons.send,
+            label: _offerButtonLabel,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          BdSecondaryButton(
+            key: const Key('accept-reference-fare'),
+            onPressed: _isWorking
+                ? null
+                : () => _submitOfferWithValues(
+                    _request.referenceFare.toStringAsFixed(2),
+                    'Acepto tarifa de referencia',
+                  ),
+            icon: Icons.check_outlined,
+            label: 'Aceptar tarifa de referencia',
+          ),
+        ],
       );
     }
 
     final hint = _driverHint;
     if (hint == null) return const SizedBox.shrink();
 
-    return Card(
-      color: Colors.amber.shade50,
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          children: [
-            const Icon(Icons.info_outline, color: Colors.orange),
-            const SizedBox(width: 8),
-            Expanded(child: Text(hint)),
-          ],
-        ),
-      ),
-    );
+    return BdFeedbackBanner(tone: BdFeedbackTone.warning, message: hint);
   }
 
   Widget _buildRequesterHint() {
@@ -1259,30 +1281,82 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
     }
 
     if (!_isOwnerRequester) {
-      return Card(
-        color: Colors.grey.shade100,
-        child: const Padding(
-          padding: EdgeInsets.all(12),
-          child: Text(
-            'Solo el cliente o comercio propietario puede aceptar o rechazar '
-            'estas ofertas.',
-          ),
-        ),
+      return const BdFeedbackBanner(
+        tone: BdFeedbackTone.info,
+        message: 'Solo el cliente o comercio propietario puede aceptar o rechazar estas ofertas.',
       );
     }
 
     if (_isPendingRequest && _offers.any((o) => o.isPending)) {
-      return const Padding(
-        padding: EdgeInsets.only(top: 8),
+      return Padding(
+        padding: const EdgeInsets.only(top: AppSpacing.sm),
         child: Text(
-          'Aceptar una oferta asigna al repartidor y descarta automáticamente '
-          'las demás propuestas pendientes.',
-          style: TextStyle(fontSize: 12, color: Colors.grey),
+          'Aceptar una oferta asigna al repartidor y descarta automáticamente las demás propuestas pendientes.',
+          style: AppTypography.helper,
         ),
       );
     }
 
     return const SizedBox.shrink();
+  }
+}
+
+class _AdjustOfferDialog extends StatefulWidget {
+  final String initialValue;
+
+  const _AdjustOfferDialog({required this.initialValue});
+
+  @override
+  State<_AdjustOfferDialog> createState() => _AdjustOfferDialogState();
+}
+
+class _AdjustOfferDialogState extends State<_AdjustOfferDialog> {
+  late final TextEditingController _controller = TextEditingController(
+    text: widget.initialValue,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Ajustar oferta de entrega'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Aumenta tu propuesta para atraer repartidores disponibles en la zona.',
+            style: AppTypography.helper,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            key: const Key('input-adjust-offer'),
+            controller: _controller,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+              labelText: 'Nueva oferta (\$)',
+              prefixText: '\$ ',
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          key: const Key('btn-confirm-adjust-offer'),
+          onPressed: () => Navigator.pop(context, _controller.text.trim()),
+          child: const Text('Guardar oferta'),
+        ),
+      ],
+    );
   }
 }
 
@@ -1311,7 +1385,7 @@ class _RateDeliveryDialogState extends State<_RateDeliveryDialog> {
   }
 
   void _confirm() {
-    if (_score < 1) return; // Requires at least 1 star
+    if (_score < 1) return;
     Navigator.pop(
       context,
       _RatingInput(score: _score, comment: _commentController.text.trim()),
@@ -1330,12 +1404,12 @@ class _RateDeliveryDialogState extends State<_RateDeliveryDialog> {
               'Selecciona una puntuación de 1 a 5 estrellas.',
               textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.md),
             DeliveryRatingStarsInput(
               key: const Key('rating-stars-input'),
               onScoreChanged: (v) => setState(() => _score = v),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: AppSpacing.md),
             TextField(
               key: const Key('rating-comment-field'),
               controller: _commentController,
@@ -1344,7 +1418,6 @@ class _RateDeliveryDialogState extends State<_RateDeliveryDialog> {
               decoration: const InputDecoration(
                 labelText: 'Comentario (opcional)',
                 hintText: 'Cuéntanos tu experiencia...',
-                border: OutlineInputBorder(),
               ),
             ),
           ],
@@ -1373,7 +1446,9 @@ class _OfferInput {
 }
 
 class _SubmitOfferDialog extends StatefulWidget {
-  const _SubmitOfferDialog();
+  final double referenceFare;
+
+  const _SubmitOfferDialog({required this.referenceFare});
 
   @override
   State<_SubmitOfferDialog> createState() => _SubmitOfferDialogState();
@@ -1408,40 +1483,46 @@ class _SubmitOfferDialogState extends State<_SubmitOfferDialog> {
       title: const Text('Enviar oferta'),
       content: Form(
         key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextFormField(
-              key: const Key('offer-amount-field'),
-              controller: _amountController,
-              autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Referencia: ${formatMoney(widget.referenceFare)} USD · La propuesta no reserva ni asigna la entrega.',
+                style: AppTypography.helper,
               ),
-              decoration: const InputDecoration(
-                labelText: 'Monto ofertado',
-                hintText: 'Ej. 3.50',
-                prefixText: '\$ ',
-                border: OutlineInputBorder(),
+              const SizedBox(height: AppSpacing.md),
+              TextFormField(
+                key: const Key('offer-amount-field'),
+                controller: _amountController,
+                autofocus: true,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: const InputDecoration(
+                  labelText: 'Monto ofertado (USD)',
+                  hintText: 'Ej. 3.50',
+                  prefixText: '\$ ',
+                ),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) {
+                    return 'Ingresa un monto.';
+                  }
+                  return null;
+                },
               ),
-              validator: (value) {
-                if (value == null || value.trim().isEmpty) {
-                  return 'Ingresa un monto.';
-                }
-                return null;
-              },
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              key: const Key('offer-comment-field'),
-              controller: _commentController,
-              maxLength: 120,
-              decoration: const InputDecoration(
-                labelText: 'Comentario (opcional)',
-                border: OutlineInputBorder(),
+              const SizedBox(height: AppSpacing.md),
+              TextFormField(
+                key: const Key('offer-comment-field'),
+                controller: _commentController,
+                maxLength: 120,
+                decoration: const InputDecoration(
+                  labelText: 'Nota opcional para el comercio',
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
       actions: [

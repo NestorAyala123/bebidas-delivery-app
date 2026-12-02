@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_tokens.dart';
+import '../../../../core/widgets/bd_cards.dart';
+import '../../../../core/widgets/bd_feedback.dart';
+import '../../../../core/widgets/bd_navigation.dart';
 import '../../../delivery/domain/entities/delivery_status.dart';
 import '../../domain/entities/delivery_negotiation.dart';
 import '../controllers/delivery_negotiation_controller.dart';
@@ -59,24 +64,20 @@ class _HistorialEntregasPageState extends State<HistorialEntregasPage> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
     return Scaffold(
-      backgroundColor: colorScheme.surfaceContainerLowest,
-      appBar: AppBar(
-        title: const Text('Historial de entregas'),
-        centerTitle: true,
-        backgroundColor: colorScheme.primary,
-        foregroundColor: colorScheme.onPrimary,
-        actions: [
+      backgroundColor: AppColors.background,
+      appBar: BdTopBar(
+        eyebrow: 'DRIVER-06 · HISTORIAL ENTREGAS',
+        title: 'Historial de entregas',
+        extraActions: [
           IconButton(
             tooltip: 'Actualizar historial',
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh, size: AppSizes.iconMd),
             onPressed: () => _controller.loadHistory(widget.customerId),
           ),
         ],
       ),
-      body: _buildBody(context),
+      body: SafeArea(child: _buildBody(context)),
     );
   }
 
@@ -86,32 +87,13 @@ class _HistorialEntregasPageState extends State<HistorialEntregasPage> {
     }
 
     if (_controller.history.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.delivery_dining_outlined,
-                size: 64,
-                color: Colors.grey.shade400,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                _controller.errorMessage ??
-                    'Aún no tienes entregas registradas',
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton.icon(
-                onPressed: () => _controller.loadHistory(widget.customerId),
-                icon: const Icon(Icons.refresh),
-                label: const Text('Reintentar'),
-              ),
-            ],
-          ),
-        ),
+      return BdEmptyState(
+        icon: Icons.delivery_dining_outlined,
+        title: 'Sin entregas',
+        message:
+            _controller.errorMessage ?? 'Aún no tienes entregas registradas',
+        actionLabel: 'Reintentar',
+        onAction: () => _controller.loadHistory(widget.customerId),
       );
     }
 
@@ -144,124 +126,111 @@ class _HistoryCard extends StatelessWidget {
     final color = _statusColor(status);
     final rating = negotiation.rating;
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      elevation: 1,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    return BdCard(
+      margin: const EdgeInsets.only(bottom: AppSpacing.md),
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: color.withAlpha(25),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: color.withAlpha(90)),
-                    ),
-                    child: Text(
-                      status.label,
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: color,
-                      ),
-                    ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: color.withAlpha(25),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: color.withAlpha(90)),
+                ),
+                child: Text(
+                  status.label,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    color: color,
                   ),
-                  const Spacer(),
-                  Text(
-                    _formatDate(negotiation.request.createdAt),
-                    style: const TextStyle(fontSize: 11, color: Colors.grey),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Text(
-                negotiation.request.destinationAddress,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
                 ),
               ),
-              const SizedBox(height: 4),
               Text(
-                'Origen: ${negotiation.request.originAddress}',
+                _formatDate(negotiation.request.createdAt),
                 style: const TextStyle(fontSize: 11, color: Colors.grey),
               ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 12,
-                runSpacing: 4,
-                children: [
-                  _Metric(
-                    icon: Icons.local_shipping_outlined,
-                    label:
-                        negotiation.acceptedOffer?.driverName ?? 'Sin asignar',
-                  ),
-                  _Metric(
-                    icon: Icons.attach_money,
-                    label: negotiation.agreedFare == null
-                        ? 'Propuesta \$${negotiation.customerOffer.toStringAsFixed(2)}'
-                        : '\$${negotiation.agreedFare!.toStringAsFixed(2)}',
-                  ),
-                  _Metric(
-                    icon: Icons.gavel_outlined,
-                    label: '${negotiation.offers.length} oferta(s)',
-                  ),
-                ],
-              ),
-              if (rating != null) ...[
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Text(
-                      rating.starsGlyphs,
-                      style: const TextStyle(fontSize: 15, color: Colors.amber),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      rating.starsLabel,
-                      style: const TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    if (rating.comment.isNotEmpty) ...[
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          rating.comment,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontStyle: FontStyle.italic,
-                            color: Colors.grey,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ] else if (negotiation.canRate) ...[
-                const SizedBox(height: 8),
-                const Text(
-                  'Pendiente de calificación',
-                  style: TextStyle(fontSize: 11, color: Colors.orange),
-                ),
-              ],
             ],
           ),
-        ),
+          const SizedBox(height: 8),
+          Text(
+            negotiation.request.destinationAddress,
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Origen: ${negotiation.request.originAddress}',
+            style: const TextStyle(fontSize: 11, color: Colors.grey),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 12,
+            runSpacing: 4,
+            children: [
+              _Metric(
+                icon: Icons.local_shipping_outlined,
+                label: negotiation.acceptedOffer?.driverName ?? 'Sin asignar',
+              ),
+              _Metric(
+                icon: Icons.attach_money,
+                label: negotiation.agreedFare == null
+                    ? 'Propuesta \$${negotiation.customerOffer.toStringAsFixed(2)}'
+                    : '\$${negotiation.agreedFare!.toStringAsFixed(2)}',
+              ),
+              _Metric(
+                icon: Icons.gavel_outlined,
+                label: '${negotiation.offers.length} oferta(s)',
+              ),
+            ],
+          ),
+          if (rating != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: AppSpacing.sm,
+              runSpacing: AppSpacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  rating.starsGlyphs,
+                  style: const TextStyle(fontSize: 15, color: AppColors.accent),
+                ),
+                Text(
+                  rating.starsLabel,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                if (rating.comment.isNotEmpty)
+                  Text(
+                    rating.comment,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontStyle: FontStyle.italic,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+              ],
+            ),
+          ] else if (negotiation.canRate) ...[
+            const SizedBox(height: AppSpacing.sm),
+            const Text(
+              'Pendiente de calificación',
+              style: TextStyle(fontSize: 11, color: AppColors.accent),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -294,9 +263,9 @@ class _Metric extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 13, color: Theme.of(context).colorScheme.primary),
+        Icon(icon, size: 13, color: AppColors.primary),
         const SizedBox(width: 3),
-        Text(label, style: const TextStyle(fontSize: 11)),
+        Flexible(child: Text(label, style: const TextStyle(fontSize: 11))),
       ],
     );
   }

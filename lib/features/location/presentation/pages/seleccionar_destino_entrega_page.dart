@@ -3,9 +3,17 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_tokens.dart';
+import '../../../../app/theme/app_typography.dart';
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/errors/failures.dart';
 import '../../../../core/result/result.dart';
+import '../../../../core/widgets/bd_buttons.dart';
+import '../../../../core/widgets/bd_cards.dart';
+import '../../../../core/widgets/bd_feedback.dart';
+import '../../../../core/widgets/bd_navigation.dart';
+import '../../../../core/widgets/bd_status_badge.dart';
 import '../../domain/entities/delivery_destination.dart';
 import '../../domain/entities/geo_coordinates.dart';
 import '../../domain/usecases/calcular_distancia_entrega_use_case.dart';
@@ -244,99 +252,69 @@ class _SeleccionarDestinoEntregaPageState
 
     final IconData icon;
     final String title;
-    final Color color;
+    final BdFeedbackTone tone;
 
     if (isPermanent) {
       icon = Icons.block;
       title = 'Permiso denegado permanentemente';
-      color = Colors.deepOrange;
+      tone = BdFeedbackTone.warning;
     } else if (isTimeout) {
       icon = Icons.gps_fixed;
       title = 'Sin señal GPS';
-      color = Colors.orange;
+      tone = BdFeedbackTone.warning;
     } else if (isServiceDisabled) {
       icon = Icons.gps_off;
       title = 'GPS desactivado';
-      color = Colors.orange;
+      tone = BdFeedbackTone.warning;
     } else if (isPermissionDenied) {
       icon = Icons.location_off;
       title = 'Permiso de ubicación denegado';
-      color = Colors.red;
+      tone = BdFeedbackTone.error;
     } else {
       icon = Icons.error_outline;
       title = 'No se pudo obtener tu ubicación';
-      color = Colors.red;
+      tone = BdFeedbackTone.error;
     }
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: color.withAlpha(20),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withAlpha(90)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    return BdFeedbackBanner(
+      tone: tone,
+      icon: icon,
+      title: title,
+      message: failure.message,
+      action: Wrap(
+        spacing: AppSpacing.xs,
+        runSpacing: AppSpacing.xs,
         children: [
-          Row(
-            children: [
-              Icon(icon, color: color, size: 20),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  title,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    color: color,
-                    fontSize: 13,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            failure.message,
-            style: const TextStyle(fontSize: 12, height: 1.35),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            children: [
-              if (isPermanent)
-                OutlinedButton.icon(
-                  onPressed: _openAppSettings,
-                  icon: const Icon(Icons.settings, size: 16),
-                  label: const Text('Abrir ajustes de la app'),
-                )
-              else if (isServiceDisabled)
-                OutlinedButton.icon(
-                  onPressed: _openLocationSettings,
-                  icon: const Icon(Icons.settings_suggest, size: 16),
-                  label: const Text('Activar GPS'),
-                )
-              else
-                OutlinedButton.icon(
-                  onPressed: _useCurrentGpsLocation,
-                  icon: const Icon(Icons.refresh, size: 16),
-                  label: const Text('Reintentar'),
-                ),
-              if (!isPermanent)
-                TextButton.icon(
-                  onPressed: _useTestCoordinates,
-                  icon: const Icon(Icons.science_outlined, size: 16),
-                  label: const Text('Coordenadas de prueba'),
-                ),
-              if (isTimeout)
-                TextButton.icon(
-                  onPressed: _focusManualAddress,
-                  icon: const Icon(Icons.edit_location_alt_outlined, size: 16),
-                  label: const Text('Dirección manual'),
-                ),
-            ],
-          ),
+          if (isPermanent)
+            OutlinedButton.icon(
+              onPressed: _openAppSettings,
+              icon: const Icon(Icons.settings, size: 16),
+              label: const Text('Abrir ajustes de la app'),
+            )
+          else if (isServiceDisabled)
+            OutlinedButton.icon(
+              onPressed: _openLocationSettings,
+              icon: const Icon(Icons.settings_suggest, size: 16),
+              label: const Text('Activar GPS'),
+            )
+          else
+            OutlinedButton.icon(
+              onPressed: _useCurrentGpsLocation,
+              icon: const Icon(Icons.refresh, size: 16),
+              label: const Text('Reintentar'),
+            ),
+          if (!isPermanent)
+            TextButton.icon(
+              onPressed: _useTestCoordinates,
+              icon: const Icon(Icons.science_outlined, size: 16),
+              label: const Text('Coordenadas de prueba'),
+            ),
+          if (isTimeout)
+            TextButton.icon(
+              onPressed: _focusManualAddress,
+              icon: const Icon(Icons.edit_location_alt_outlined, size: 16),
+              label: const Text('Dirección manual'),
+            ),
         ],
       ),
     );
@@ -372,426 +350,386 @@ class _SeleccionarDestinoEntregaPageState
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Dirección y Punto de Entrega'),
-        centerTitle: true,
-        backgroundColor: colorScheme.primary,
-        foregroundColor: colorScheme.onPrimary,
-        actions: [
+      backgroundColor: AppColors.background,
+      appBar: BdTopBar(
+        eyebrow: 'GEO-02 · DESTINO DE ENTREGA',
+        title: 'Dirección y Punto de Entrega',
+        extraActions: [
           IconButton(
-            icon: const Icon(Icons.my_location),
+            icon: const Icon(Icons.my_location, size: AppSizes.iconMd),
             tooltip: 'Mi ubicación actual',
             onPressed: _isLoadingGps ? null : _useCurrentGpsLocation,
           ),
         ],
       ),
-      body: Column(
-        children: [
-          // ── Mapa interactivo para fijar el destino ─────────────────────────
-          Expanded(
-            flex: 5,
-            child: Stack(
-              children: [
-                FlutterMap(
-                  mapController: _mapController,
-                  options: MapOptions(
-                    initialCenter: _selectedLatLng,
-                    initialZoom: 15.5,
-                    onTap: (tapPosition, point) {
-                      _setSelectedPoint(point);
-                    },
-                  ),
-                  children: [
-                    TileLayer(
-                      urlTemplate:
-                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                      userAgentPackageName: 'com.example.bebidas_delivery_app',
+      body: SafeArea(
+        child: Column(
+          children: [
+            // ── Mapa interactivo para fijar el destino ─────────────────────────
+            Expanded(
+              flex: 5,
+              child: Stack(
+                children: [
+                  FlutterMap(
+                    mapController: _mapController,
+                    options: MapOptions(
+                      initialCenter: _selectedLatLng,
+                      initialZoom: 15.5,
+                      onTap: (tapPosition, point) {
+                        _setSelectedPoint(point);
+                      },
                     ),
-                    MarkerLayer(
-                      markers: [
-                        // Marcador de tienda si existe origen
-                        if (widget.originStoreCoordinates != null)
-                          Marker(
-                            point: LatLng(
-                              widget.originStoreCoordinates!.latitude,
-                              widget.originStoreCoordinates!.longitude,
-                            ),
-                            width: 60,
-                            height: 60,
-                            child: const Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.storefront,
-                                  color: Colors.deepOrange,
-                                  size: 28,
-                                ),
-                                Text(
-                                  'Tienda',
-                                  style: TextStyle(
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.bold,
+                    children: [
+                      TileLayer(
+                        urlTemplate:
+                            'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                        userAgentPackageName:
+                            'com.example.bebidas_delivery_app',
+                      ),
+                      MarkerLayer(
+                        markers: [
+                          // Marcador de tienda si existe origen
+                          if (widget.originStoreCoordinates != null)
+                            Marker(
+                              point: LatLng(
+                                widget.originStoreCoordinates!.latitude,
+                                widget.originStoreCoordinates!.longitude,
+                              ),
+                              width: 60,
+                              height: 60,
+                              child: const Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.storefront,
                                     color: Colors.deepOrange,
+                                    size: 28,
                                   ),
-                                ),
-                              ],
+                                  Text(
+                                    'Tienda',
+                                    style: TextStyle(
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.deepOrange,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          // Marcador del destino seleccionado (arrastrable)
+                          Marker(
+                            point: _selectedLatLng,
+                            width: 90,
+                            height: 90,
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onPanUpdate: (details) {
+                                try {
+                                  final camera = _mapController.camera;
+                                  final currentScreen = camera
+                                      .latLngToScreenOffset(_selectedLatLng);
+                                  final nextPoint = camera.screenOffsetToLatLng(
+                                    currentScreen + details.delta,
+                                  );
+                                  _setSelectedPoint(nextPoint);
+                                } catch (_) {
+                                  // Ignorar si el mapa aún no está listo.
+                                }
+                              },
+                              child: const Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.location_pin,
+                                    color: Colors.red,
+                                    size: 36,
+                                  ),
+                                  Text(
+                                    'Arrastra o toca',
+                                    style: TextStyle(
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.black87,
+                                      backgroundColor: Colors.white70,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                        // Marcador del destino seleccionado (arrastrable)
-                        Marker(
-                          point: _selectedLatLng,
-                          width: 90,
-                          height: 90,
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onPanUpdate: (details) {
-                              try {
-                                final camera = _mapController.camera;
-                                final currentScreen = camera
-                                    .latLngToScreenOffset(_selectedLatLng);
-                                final nextPoint = camera.screenOffsetToLatLng(
-                                  currentScreen + details.delta,
-                                );
-                                _setSelectedPoint(nextPoint);
-                              } catch (_) {
-                                // Ignorar si el mapa aún no está listo.
-                              }
-                            },
-                            child: const Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.location_pin,
-                                  color: Colors.red,
-                                  size: 36,
-                                ),
-                                Text(
-                                  'Arrastra o toca',
-                                  style: TextStyle(
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.black87,
-                                    backgroundColor: Colors.white70,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-
-                // Indicador para tocar y mover el pin
-                Positioned(
-                  top: 10,
-                  left: 12,
-                  right: 12,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withAlpha(200),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: const Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(Icons.touch_app, color: Colors.amber, size: 16),
-                        SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Toca en el mapa para ajustar el punto exacto',
-                            textAlign: TextAlign.center,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: Colors.white, fontSize: 12),
-                          ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
+                    ],
                   ),
-                ),
 
-                // Tarjeta de estimación si hay tienda seleccionada
-                if (_deliveryEstimate != null)
+                  // Indicador para tocar y mover el pin
                   Positioned(
-                    bottom: 12,
+                    top: 10,
                     left: 12,
                     right: 12,
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 10,
+                        horizontal: 12,
+                        vertical: 8,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(12),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Colors.black26,
-                            blurRadius: 6,
-                            offset: Offset(0, 2),
+                        color: Colors.black.withAlpha(200),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.touch_app, color: Colors.amber, size: 16),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Toca en el mapa para ajustar el punto exacto',
+                              textAlign: TextAlign.center,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                              ),
+                            ),
                           ),
                         ],
                       ),
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          final estimateDetails = Row(
-                            children: [
-                              const Icon(
-                                Icons.two_wheeler,
-                                color: Colors.blue,
-                                size: 20,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      'Distancia: ${_deliveryEstimate!.formattedDistance}',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 12,
-                                      ),
-                                    ),
-                                    Text(
-                                      'Tiempo aprox: ~${_deliveryEstimate!.estimatedMinutes} mins',
-                                      style: const TextStyle(
-                                        fontSize: 11,
-                                        color: Colors.grey,
-                                      ),
-                                    ),
-                                    if (_deliveryEstimate!.accuracyMeters > 0)
-                                      Text(
-                                        _deliveryEstimate!.accuracyLabel,
-                                        style: TextStyle(
-                                          fontSize: 10,
-                                          color:
-                                              _deliveryEstimate!.isApproximate
-                                              ? Colors.orange.shade800
-                                              : Colors.grey,
-                                        ),
-                                      ),
-                                  ],
+                    ),
+                  ),
+
+                  // Tarjeta de estimación si hay tienda seleccionada
+                  if (_deliveryEstimate != null)
+                    Positioned(
+                      bottom: 12,
+                      left: 12,
+                      right: 12,
+                      child: BdCard(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                          vertical: AppSpacing.sm,
+                        ),
+                        child: LayoutBuilder(
+                          builder: (context, constraints) {
+                            final estimateDetails = Row(
+                              children: [
+                                const Icon(
+                                  Icons.two_wheeler,
+                                  color: AppColors.primary,
+                                  size: 20,
                                 ),
-                              ),
-                            ],
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        'Distancia: ${_deliveryEstimate!.formattedDistance}',
+                                        style: AppTypography.bodySemibold,
+                                      ),
+                                      Text(
+                                        'Tiempo aprox: ~${_deliveryEstimate!.estimatedMinutes} mins',
+                                        style: AppTypography.helper,
+                                      ),
+                                      if (_deliveryEstimate!.accuracyMeters > 0)
+                                        Text(
+                                          _deliveryEstimate!.accuracyLabel,
+                                          style: AppTypography.helper.copyWith(
+                                            fontSize: 10,
+                                            color:
+                                                _deliveryEstimate!.isApproximate
+                                                ? AppColors.accent
+                                                : AppColors.textSecondary,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            );
+                            final fee = BdStatusBadge(
+                              label:
+                                  'Tarifa ref: \$${_deliveryEstimate!.suggestedFee.toStringAsFixed(2)}',
+                              tone: BdStatusTone.delivered,
+                              compact: true,
+                            );
+
+                            if (constraints.maxWidth < 350) {
+                              return Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  estimateDetails,
+                                  const SizedBox(height: 6),
+                                  fee,
+                                ],
+                              );
+                            }
+                            return Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(child: estimateDetails),
+                                const SizedBox(width: 8),
+                                fee,
+                              ],
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+
+            // ── Formulario de datos de entrega ─────────────────────────────────
+            Expanded(
+              flex: 6,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16.0),
+                child: Form(
+                  key: _formKey,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (_gpsFailure != null) ...[
+                        _buildGpsErrorBanner(context),
+                        const SizedBox(height: 12),
+                      ],
+                      Autocomplete<String>(
+                        textEditingController: _addressController,
+                        focusNode: _addressFocusNode,
+                        optionsBuilder: (TextEditingValue textEditingValue) {
+                          final query = textEditingValue.text
+                              .trim()
+                              .toLowerCase();
+                          if (query.length < 3) {
+                            return const Iterable<String>.empty();
+                          }
+                          return _addressSuggestions.where(
+                            (address) => address.toLowerCase().contains(query),
                           );
-                          final fee = Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.green.shade50,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: Colors.green.shade300),
-                            ),
-                            child: Text(
-                              'Tarifa ref: \$${_deliveryEstimate!.suggestedFee.toStringAsFixed(2)}',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 12,
-                                color: Colors.green.shade800,
+                        },
+                        onSelected: (value) {
+                          _addressController.text = value;
+                        },
+                        fieldViewBuilder:
+                            (context, controller, focusNode, onFieldSubmitted) {
+                              return TextFormField(
+                                controller: controller,
+                                focusNode: focusNode,
+                                textInputAction: TextInputAction.next,
+                                onFieldSubmitted: (_) => onFieldSubmitted(),
+                                decoration: InputDecoration(
+                                  labelText: 'Dirección de Entrega *',
+                                  hintText: 'Calle principal y número de casa',
+                                  helperText: 'Escribe al menos 3 letras para ver sugerencias',
+                                  prefixIcon: const Icon(Icons.home_outlined),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                                validator: (val) {
+                                  if (val == null || val.trim().length < 5) {
+                                    return 'Ingresa una dirección válida de al menos 5 caracteres';
+                                  }
+                                  return null;
+                                },
+                              );
+                            },
+                      ),
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _referenceController,
+                        decoration: InputDecoration(
+                          labelText: 'Referencia domiciliaria *',
+                          hintText:
+                              'Ej. Frente al parque, casa blanca de 2 pisos',
+                          prefixIcon: const Icon(Icons.info_outline),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        validator: (val) {
+                          if (val == null || val.trim().isEmpty) {
+                            return 'Ingresa una referencia para facilitar la llegada del repartidor';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          final nameField = TextFormField(
+                            controller: _receiverNameController,
+                            decoration: InputDecoration(
+                              labelText: 'Quién recibe (Opcional)',
+                              hintText: 'Nombre de contacto',
+                              prefixIcon: const Icon(Icons.person_outline),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
                               ),
                             ),
+                          );
+                          final phoneField = TextFormField(
+                            controller: _receiverPhoneController,
+                            keyboardType: TextInputType.phone,
+                            decoration: InputDecoration(
+                              labelText: 'Teléfono contacto',
+                              hintText: '0991234567',
+                              prefixIcon: const Icon(Icons.phone_outlined),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            validator: (val) {
+                              final phone = (val ?? '').trim();
+                              if (phone.isEmpty) return null;
+                              final digits = phone.replaceAll(
+                                RegExp(r'\D'),
+                                '',
+                              );
+                              if (digits.length < 7) {
+                                return 'Teléfono inválido';
+                              }
+                              return null;
+                            },
                           );
 
-                          if (constraints.maxWidth < 350) {
+                          if (constraints.maxWidth < 420) {
                             return Column(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                estimateDetails,
-                                const SizedBox(height: 6),
-                                fee,
+                                nameField,
+                                const SizedBox(height: 12),
+                                phoneField,
                               ],
                             );
                           }
                           return Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Expanded(child: estimateDetails),
+                              Expanded(child: nameField),
                               const SizedBox(width: 8),
-                              fee,
+                              Expanded(child: phoneField),
                             ],
                           );
                         },
                       ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-
-          // ── Formulario de datos de entrega ─────────────────────────────────
-          Expanded(
-            flex: 6,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16.0),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (_gpsFailure != null) ...[
-                      _buildGpsErrorBanner(context),
-                      const SizedBox(height: 12),
-                    ],
-                    Autocomplete<String>(
-                      textEditingController: _addressController,
-                      focusNode: _addressFocusNode,
-                      optionsBuilder: (TextEditingValue textEditingValue) {
-                        final query = textEditingValue.text
-                            .trim()
-                            .toLowerCase();
-                        if (query.length < 3) {
-                          return const Iterable<String>.empty();
-                        }
-                        return _addressSuggestions.where(
-                          (address) => address.toLowerCase().contains(query),
-                        );
-                      },
-                      onSelected: (value) {
-                        _addressController.text = value;
-                      },
-                      fieldViewBuilder:
-                          (context, controller, focusNode, onFieldSubmitted) {
-                            return TextFormField(
-                              controller: controller,
-                              focusNode: focusNode,
-                              textInputAction: TextInputAction.next,
-                              onFieldSubmitted: (_) => onFieldSubmitted(),
-                              decoration: InputDecoration(
-                                labelText: 'Dirección de Entrega *',
-                                hintText: 'Calle principal y número de casa',
-                                helperText: 'Escribe al menos 3 letras para ver sugerencias',
-                                prefixIcon: const Icon(Icons.home_outlined),
-                                border: OutlineInputBorder(
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                              ),
-                              validator: (val) {
-                                if (val == null || val.trim().length < 5) {
-                                  return 'Ingresa una dirección válida de al menos 5 caracteres';
-                                }
-                                return null;
-                              },
-                            );
-                          },
-                    ),
-                    const SizedBox(height: 12),
-                    TextFormField(
-                      controller: _referenceController,
-                      decoration: InputDecoration(
-                        labelText: 'Referencia domiciliaria *',
-                        hintText:
-                            'Ej. Frente al parque, casa blanca de 2 pisos',
-                        prefixIcon: const Icon(Icons.info_outline),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                      validator: (val) {
-                        if (val == null || val.trim().isEmpty) {
-                          return 'Ingresa una referencia para facilitar la llegada del repartidor';
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 12),
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final nameField = TextFormField(
-                          controller: _receiverNameController,
-                          decoration: InputDecoration(
-                            labelText: 'Quién recibe (Opcional)',
-                            hintText: 'Nombre de contacto',
-                            prefixIcon: const Icon(Icons.person_outline),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                          ),
-                        );
-                        final phoneField = TextFormField(
-                          controller: _receiverPhoneController,
-                          keyboardType: TextInputType.phone,
-                          decoration: InputDecoration(
-                            labelText: 'Teléfono contacto',
-                            hintText: '0991234567',
-                            prefixIcon: const Icon(Icons.phone_outlined),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                          ),
-                          validator: (val) {
-                            final phone = (val ?? '').trim();
-                            if (phone.isEmpty) return null;
-                            final digits = phone.replaceAll(RegExp(r'\D'), '');
-                            if (digits.length < 7) {
-                              return 'Teléfono inválido';
-                            }
-                            return null;
-                          },
-                        );
-
-                        if (constraints.maxWidth < 420) {
-                          return Column(
-                            children: [
-                              nameField,
-                              const SizedBox(height: 12),
-                              phoneField,
-                            ],
-                          );
-                        }
-                        return Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(child: nameField),
-                            const SizedBox(width: 8),
-                            Expanded(child: phoneField),
-                          ],
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton.icon(
+                      const SizedBox(height: AppSpacing.lg),
+                      BdPrimaryButton(
                         onPressed: _confirmDestination,
-                        icon: const Icon(Icons.check_circle_outline),
-                        label: const Text(
-                          'Confirmar Dirección y Destino',
-                          style: TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: colorScheme.primary,
-                          foregroundColor: colorScheme.onPrimary,
-                          padding: const EdgeInsets.symmetric(vertical: 14),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
+                        icon: Icons.check_circle_outline,
+                        label: 'Confirmar Dirección y Destino',
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

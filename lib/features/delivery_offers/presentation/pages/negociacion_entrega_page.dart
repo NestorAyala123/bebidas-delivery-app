@@ -1,5 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_tokens.dart';
+import '../../../../app/theme/app_typography.dart';
+import '../../../../core/widgets/bd_buttons.dart';
+import '../../../../core/widgets/bd_cards.dart';
+import '../../../../core/widgets/bd_navigation.dart';
+import '../../../../core/widgets/bd_rating_control.dart';
 import '../../../chat/domain/entities/chat_conversation.dart';
 import '../../../chat/presentation/chat_launcher.dart';
 import '../../../delivery/domain/entities/delivery_status.dart';
@@ -264,35 +271,30 @@ class _NegociacionEntregaPageState extends State<NegociacionEntregaPage> {
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           title: const Text('Calificar entrega'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('¿Cómo fue tu experiencia con el repartidor?'),
-              const SizedBox(height: 8),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  for (var index = 1; index <= 5; index++)
-                    IconButton(
-                      tooltip: '$index estrellas',
-                      onPressed: () => setDialogState(() => stars = index),
-                      icon: Icon(
-                        index <= stars ? Icons.star : Icons.star_border,
-                        color: Colors.amber,
-                      ),
-                    ),
-                ],
-              ),
-              TextField(
-                controller: commentController,
-                maxLines: 3,
-                decoration: const InputDecoration(
-                  labelText: 'Comentario (opcional)',
-                  border: OutlineInputBorder(),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('¿Cómo fue tu experiencia con el repartidor?'),
+                const SizedBox(height: AppSpacing.md),
+                BdRatingControl(
+                  score: stars,
+                  starSize: 32,
+                  alignment: MainAxisAlignment.center,
+                  onChanged: (value) => setDialogState(() => stars = value),
                 ),
-              ),
-            ],
+                const SizedBox(height: AppSpacing.md),
+                TextField(
+                  controller: commentController,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Comentario (opcional)',
+                    hintText: 'Cuéntanos cómo estuvo la entrega...',
+                  ),
+                ),
+              ],
+            ),
           ),
           actions: [
             TextButton(
@@ -350,24 +352,20 @@ class _NegociacionEntregaPageState extends State<NegociacionEntregaPage> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
     return Scaffold(
-      backgroundColor: colorScheme.surfaceContainerLowest,
-      appBar: AppBar(
-        title: const Text('Negociación de entrega'),
-        centerTitle: true,
-        backgroundColor: colorScheme.primary,
-        foregroundColor: colorScheme.onPrimary,
-        actions: [
+      backgroundColor: AppColors.background,
+      appBar: BdTopBar(
+        eyebrow: 'DRIVER-04 · NEGOCIACIÓN',
+        title: 'Negociación de entrega',
+        extraActions: [
           IconButton(
             tooltip: 'Historial de entregas',
-            icon: const Icon(Icons.history),
+            icon: const Icon(Icons.history, size: AppSizes.iconMd),
             onPressed: _openHistory,
           ),
         ],
       ),
-      body: _buildBody(context),
+      body: SafeArea(child: _buildBody(context)),
     );
   }
 
@@ -834,30 +832,28 @@ class _NegociacionEntregaPageState extends State<NegociacionEntregaPage> {
   }
 
   Widget _buildRatingPrompt(DeliveryNegotiation negotiation) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.amber.withAlpha(25),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.amber.shade300),
-      ),
+    return BdCard(
+      backgroundColor: AppColors.accentSoft,
+      borderColor: AppColors.accentBorder,
       child: Column(
         children: [
-          const Text(
+          Text(
             '¿Cómo estuvo la entrega?',
-            style: TextStyle(fontWeight: FontWeight.bold),
+            style: AppTypography.subtitle,
+            textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 6),
-          const Text(
+          const SizedBox(height: AppSpacing.xs),
+          Text(
             'Califica al repartidor para cerrar el ciclo de la entrega.',
-            style: TextStyle(fontSize: 12, color: Colors.black54),
+            style: AppTypography.helper,
+            textAlign: TextAlign.center,
           ),
-          const SizedBox(height: 10),
-          FilledButton.icon(
+          const SizedBox(height: AppSpacing.md),
+          BdPrimaryButton(
             onPressed: _controller.isSaving ? null : _rateDelivery,
-            icon: const Icon(Icons.star_outline),
-            label: const Text('Calificar entrega'),
+            icon: Icons.star_outline,
+            label: 'Calificar entrega',
+            fullWidth: false,
           ),
         ],
       ),
@@ -866,31 +862,34 @@ class _NegociacionEntregaPageState extends State<NegociacionEntregaPage> {
 
   Widget _buildRatingCard(DeliveryNegotiation negotiation) {
     final rating = negotiation.rating!;
-    return Card(
-      elevation: 0,
-      color: Colors.amber.withAlpha(20),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              '${rating.starsGlyphs}  ${rating.starsLabel}',
-              style: const TextStyle(fontSize: 18, color: Colors.amber),
-            ),
-            if (rating.comment.isNotEmpty) ...[
-              const SizedBox(height: 4),
+    return BdCard(
+      backgroundColor: AppColors.accentSoft,
+      borderColor: AppColors.accentBorder,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              BdRatingControl(score: rating.stars, starSize: 20),
               Text(
-                rating.comment,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontStyle: FontStyle.italic,
+                '${rating.starsGlyphs}  ${rating.starsLabel}',
+                style: AppTypography.bodySemibold.copyWith(
+                  color: AppColors.accent,
                 ),
               ),
             ],
+          ),
+          if (rating.comment.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              rating.comment,
+              style: AppTypography.helper.copyWith(fontStyle: FontStyle.italic),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }

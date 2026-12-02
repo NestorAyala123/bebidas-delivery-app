@@ -2,7 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_tokens.dart';
+import '../../../../app/theme/app_typography.dart';
 import '../../../../core/di/service_locator.dart';
+import '../../../../core/widgets/bd_buttons.dart';
+import '../../../../core/widgets/bd_cards.dart';
+import '../../../../core/widgets/bd_feedback.dart';
+import '../../../../core/widgets/bd_navigation.dart';
+import '../../../../core/widgets/bd_status_badge.dart';
+import '../../../auth/domain/entities/user_session.dart';
+import '../../../auth/presentation/state/auth_controller.dart';
+import '../../../auth/presentation/widgets/role_bottom_bar.dart';
 import '../../../chat/presentation/chat_launcher.dart';
 import '../../domain/entities/geo_coordinates.dart';
 import '../../domain/entities/nearby_store.dart';
@@ -106,20 +117,24 @@ class _MapaProximoPageState extends State<MapaProximoPage> {
     super.dispose();
   }
 
+  UserSession? get _session => sl.isRegistered<AuthController>()
+      ? sl.get<AuthController>().session
+      : null;
+
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final session = _session;
+    final showClientBottomBar = session != null && session.user.isClient;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Comercios Cercanos (GPS)'),
-        centerTitle: true,
-        backgroundColor: colorScheme.primary,
-        foregroundColor: colorScheme.onPrimary,
-        actions: [
+      backgroundColor: AppColors.background,
+      appBar: BdTopBar(
+        eyebrow: 'GEO-01 · UBICACIÓN',
+        title: 'Comercios Cercanos (GPS)',
+        extraActions: [
           PopupMenuButton<String>(
             tooltip: 'Opciones de Prueba / Demostración',
-            icon: const Icon(Icons.more_vert),
+            icon: const Icon(Icons.more_vert, size: AppSizes.iconMd),
             onSelected: (value) {
               if (value == 'gps_real') {
                 _controller.loadCurrentLocation();
@@ -133,58 +148,58 @@ class _MapaProximoPageState extends State<MapaProximoPage> {
                 _controller.useSimulatedLocation();
               }
             },
-            itemBuilder: (context) => [
-              const PopupMenuItem(
+            itemBuilder: (context) => const [
+              PopupMenuItem(
                 value: 'gps_real',
                 child: Row(
                   children: [
-                    Icon(Icons.gps_fixed, size: 20, color: Colors.blue),
+                    Icon(Icons.gps_fixed, size: 20, color: AppColors.info),
                     SizedBox(width: 8),
-                    Text('Solicitar GPS Real'),
+                    Expanded(child: Text('Solicitar GPS Real')),
                   ],
                 ),
               ),
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'simulate_denied',
                 child: Row(
                   children: [
-                    Icon(Icons.location_off, size: 20, color: Colors.red),
+                    Icon(Icons.location_off, size: 20, color: AppColors.error),
                     SizedBox(width: 8),
-                    Text('Simular Permiso Denegado'),
+                    Expanded(child: Text('Simular Permiso Denegado')),
                   ],
                 ),
               ),
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'simulate_permanent_denied',
                 child: Row(
                   children: [
-                    Icon(Icons.block, size: 20, color: Colors.deepOrange),
+                    Icon(Icons.block, size: 20, color: AppColors.accent),
                     SizedBox(width: 8),
-                    Text('Simular Denegado Permanente'),
+                    Expanded(child: Text('Simular Denegado Permanente')),
                   ],
                 ),
               ),
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'simulate_disabled',
                 child: Row(
                   children: [
-                    Icon(Icons.gps_off, size: 20, color: Colors.orange),
+                    Icon(Icons.gps_off, size: 20, color: AppColors.accent),
                     SizedBox(width: 8),
-                    Text('Simular GPS Apagado'),
+                    Expanded(child: Text('Simular GPS Apagado')),
                   ],
                 ),
               ),
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'simulate_success',
                 child: Row(
                   children: [
                     Icon(
                       Icons.check_circle_outline,
                       size: 20,
-                      color: Colors.green,
+                      color: AppColors.primary,
                     ),
                     SizedBox(width: 8),
-                    Text('Usar Ubicación de Prueba'),
+                    Expanded(child: Text('Usar Ubicación de Prueba')),
                   ],
                 ),
               ),
@@ -192,7 +207,13 @@ class _MapaProximoPageState extends State<MapaProximoPage> {
           ),
         ],
       ),
-      body: _buildBody(context),
+      bottomNavigationBar: showClientBottomBar
+          ? RoleBottomBar(
+              session: session,
+              currentTab: RoleNavTab.exploreOrCatalog,
+            )
+          : null,
+      body: SafeArea(child: _buildBody(context)),
       floatingActionButton: _controller.userPosition != null
           ? FloatingActionButton.extended(
               onPressed: () {
@@ -201,33 +222,36 @@ class _MapaProximoPageState extends State<MapaProximoPage> {
               },
               icon: const Icon(Icons.my_location),
               label: const Text('Mi ubicación'),
-              backgroundColor: colorScheme.primary,
-              foregroundColor: colorScheme.onPrimary,
+              backgroundColor: AppColors.primary,
+              foregroundColor: AppColors.onPrimary,
             )
           : null,
     );
   }
 
   Widget _buildBody(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
     if (_controller.isLoading) {
       return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            CircularProgressIndicator(color: colorScheme.primary),
-            const SizedBox(height: 16),
-            const Text(
-              'Obteniendo ubicación GPS...',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Calculando tiendas y licorerías cercanas',
-              style: TextStyle(color: Colors.grey),
-            ),
-          ],
+        child: Padding(
+          padding: AppSpacing.screenPadding,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const CircularProgressIndicator(color: AppColors.primary),
+              const SizedBox(height: AppSpacing.lg),
+              Text(
+                'Obteniendo ubicación GPS...',
+                style: AppTypography.subtitle,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'Calculando tiendas y licorerías cercanas',
+                style: AppTypography.helper,
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -254,10 +278,14 @@ class _MapaProximoPageState extends State<MapaProximoPage> {
     }
 
     return Center(
-      child: ElevatedButton.icon(
-        onPressed: () => _controller.loadCurrentLocation(),
-        icon: const Icon(Icons.location_searching),
-        label: const Text('Iniciar Detección de Ubicación'),
+      child: Padding(
+        padding: AppSpacing.screenPadding,
+        child: BdPrimaryButton(
+          onPressed: () => _controller.loadCurrentLocation(),
+          icon: Icons.location_searching,
+          label: 'Iniciar Detección de Ubicación',
+          fullWidth: false,
+        ),
       ),
     );
   }
@@ -268,112 +296,82 @@ class _MapaProximoPageState extends State<MapaProximoPage> {
   /// y una permanente ([LocationStatus.permissionPermanentlyDenied]); en esta
   /// última el botón principal abre directamente los ajustes de la app.
   Widget _buildPermissionDeniedView(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     final isPermanent = _controller.isPermissionPermanentlyDenied;
 
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: Colors.red.withAlpha(25),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                isPermanent ? Icons.block : Icons.location_off,
-                size: 72,
-                color: Colors.redAccent,
-              ),
-            ),
-            const SizedBox(height: 24),
-            Text(
-              isPermanent
-                  ? 'Permiso Denegado Permanentemente'
-                  : 'Permiso de Ubicación Denegado',
-              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              _controller.errorMessage ?? 'No es posible mostrar las licorerías y comercios cercanos porque el permiso de GPS fue denegado.',
-              style: const TextStyle(
-                fontSize: 14,
-                color: Colors.black87,
-                height: 1.4,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.amber.withAlpha(30),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.amber.shade700.withAlpha(80)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(Icons.info_outline, color: Colors.orange),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      isPermanent
-                          ? 'El sistema ya no volverá a mostrar el diálogo de permiso. Actívalo manualmente en los ajustes de la aplicación.'
-                          : 'Puedes conceder el permiso en cualquier momento o explorar con una ubicación de prueba.',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: Colors.black87,
-                      ),
+        padding: AppSpacing.screenPadding,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: BdCard(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    decoration: const BoxDecoration(
+                      color: AppColors.errorSoft,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      isPermanent ? Icons.block : Icons.location_off,
+                      size: 56,
+                      color: AppColors.error,
                     ),
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 28),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: isPermanent
-                    ? () => _controller.openAppSettings()
-                    : () => _controller.retryPermission(),
-                icon: Icon(isPermanent ? Icons.settings : Icons.refresh),
-                label: Text(
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                Text(
                   isPermanent
+                      ? 'Permiso Denegado Permanentemente'
+                      : 'Permiso de Ubicación Denegado',
+                  style: AppTypography.title,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  _controller.errorMessage ?? 'No es posible mostrar las licorerías y comercios cercanos porque el permiso de GPS fue denegado.',
+                  style: AppTypography.body,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: AppSpacing.md),
+                BdFeedbackBanner(
+                  tone: BdFeedbackTone.warning,
+                  message: isPermanent
+                      ? 'El sistema ya no volverá a mostrar el diálogo de permiso. Actívalo manualmente en los ajustes de la aplicación.'
+                      : 'Puedes conceder el permiso en cualquier momento o explorar con una ubicación de prueba.',
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                BdPrimaryButton(
+                  onPressed: isPermanent
+                      ? () => _controller.openAppSettings()
+                      : () => _controller.retryPermission(),
+                  icon: isPermanent ? Icons.settings : Icons.refresh,
+                  label: isPermanent
                       ? 'Abrir Ajustes de la Aplicación'
                       : 'Reintentar y Conceder Permiso',
                 ),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: colorScheme.primary,
-                  foregroundColor: colorScheme.onPrimary,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                ),
-              ),
-            ),
-            if (!isPermanent) ...[
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () => _controller.openAppSettings(),
-                  icon: const Icon(Icons.settings),
-                  label: const Text('Abrir Ajustes del Dispositivo'),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
+                if (!isPermanent) ...[
+                  const SizedBox(height: AppSpacing.sm),
+                  BdSecondaryButton(
+                    onPressed: () => _controller.openAppSettings(),
+                    icon: Icons.settings,
+                    label: 'Abrir Ajustes del Dispositivo',
+                  ),
+                ],
+                const SizedBox(height: AppSpacing.sm),
+                TextButton.icon(
+                  onPressed: () => _controller.useSimulatedLocation(),
+                  icon: const Icon(Icons.science_outlined),
+                  label: const Text(
+                    'Ver con Ubicación Simulada (Modo Pruebas)',
                   ),
                 ),
-              ),
-            ],
-            const SizedBox(height: 12),
-            TextButton.icon(
-              onPressed: () => _controller.useSimulatedLocation(),
-              icon: const Icon(Icons.science_outlined),
-              label: const Text('Ver con Ubicación Simulada (Modo Pruebas)'),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -381,75 +379,63 @@ class _MapaProximoPageState extends State<MapaProximoPage> {
 
   /// Vista de fallback cuando el GPS no responde a tiempo o no hay señal.
   Widget _buildTimeoutView(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: Colors.orange.withAlpha(25),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.gps_fixed,
-                size: 72,
-                color: Colors.orange,
-              ),
-            ),
-            const SizedBox(height: 24),
-            const Text(
-              'Sin Señal GPS',
-              style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 12),
-            Text(
-              _controller.errorMessage ?? 'No pudimos obtener tu ubicación a tiempo. Puedes reintentar, usar coordenadas de prueba o ingresar tu dirección manualmente.',
-              style: const TextStyle(
-                fontSize: 14,
-                color: Colors.black87,
-                height: 1.4,
-              ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: () => _controller.loadCurrentLocation(),
-                icon: const Icon(Icons.refresh),
-                label: const Text('Reintentar GPS'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: colorScheme.primary,
-                  foregroundColor: colorScheme.onPrimary,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
+        padding: AppSpacing.screenPadding,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: BdCard(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    decoration: const BoxDecoration(
+                      color: AppColors.accentSoft,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.gps_fixed,
+                      size: 56,
+                      color: AppColors.accent,
+                    ),
+                  ),
                 ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: OutlinedButton.icon(
-                onPressed: () => _showManualAddressDialog(context),
-                icon: const Icon(Icons.edit_location_alt_outlined),
-                label: const Text('Ingresar Dirección Manual'),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 14),
+                const SizedBox(height: AppSpacing.lg),
+                Text(
+                  'Sin Señal GPS',
+                  style: AppTypography.title,
+                  textAlign: TextAlign.center,
                 ),
-              ),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  _controller.errorMessage ?? 'No pudimos obtener tu ubicación a tiempo. Puedes reintentar, usar coordenadas de prueba o ingresar tu dirección manualmente.',
+                  style: AppTypography.body,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                BdPrimaryButton(
+                  onPressed: () => _controller.loadCurrentLocation(),
+                  icon: Icons.refresh,
+                  label: 'Reintentar GPS',
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                BdSecondaryButton(
+                  onPressed: () => _showManualAddressDialog(context),
+                  icon: Icons.edit_location_alt_outlined,
+                  label: 'Ingresar Dirección Manual',
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                TextButton.icon(
+                  onPressed: () => _controller.useSimulatedLocation(),
+                  icon: const Icon(Icons.science_outlined),
+                  label: const Text('Usar Coordenadas de Prueba'),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            TextButton.icon(
-              onPressed: () => _controller.useSimulatedLocation(),
-              icon: const Icon(Icons.science_outlined),
-              label: const Text('Usar Coordenadas de Prueba'),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -495,42 +481,63 @@ class _MapaProximoPageState extends State<MapaProximoPage> {
   /// Vista mostrada si el sensor GPS está apagado en el dispositivo.
   Widget _buildServiceDisabledView(BuildContext context) {
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.gps_off, size: 64, color: Colors.orange),
-            const SizedBox(height: 16),
-            const Text(
-              'GPS Desactivado',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+      child: SingleChildScrollView(
+        padding: AppSpacing.screenPadding,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: BdCard(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    padding: const EdgeInsets.all(AppSpacing.lg),
+                    decoration: const BoxDecoration(
+                      color: AppColors.accentSoft,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.gps_off,
+                      size: 56,
+                      color: AppColors.accent,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                Text(
+                  'GPS Desactivado',
+                  style: AppTypography.title,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  _controller.errorMessage ??
+                      'Por favor activa el GPS en tu teléfono.',
+                  style: AppTypography.body,
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                BdPrimaryButton(
+                  onPressed: () => _controller.retryPermission(),
+                  icon: Icons.refresh,
+                  label: 'Reintentar',
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                BdSecondaryButton(
+                  onPressed: () => _controller.openLocationSettings(),
+                  icon: Icons.settings_suggest_outlined,
+                  label: 'Activar GPS en Ajustes',
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                TextButton.icon(
+                  onPressed: () => _controller.useSimulatedLocation(),
+                  icon: const Icon(Icons.science),
+                  label: const Text('Usar ubicación simulada'),
+                ),
+              ],
             ),
-            const SizedBox(height: 8),
-            Text(
-              _controller.errorMessage ??
-                  'Por favor activa el GPS en tu teléfono.',
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 20),
-            ElevatedButton.icon(
-              onPressed: () => _controller.retryPermission(),
-              icon: const Icon(Icons.refresh),
-              label: const Text('Reintentar'),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: () => _controller.openLocationSettings(),
-              icon: const Icon(Icons.settings_suggest_outlined),
-              label: const Text('Activar GPS en Ajustes'),
-            ),
-            const SizedBox(height: 8),
-            TextButton.icon(
-              onPressed: () => _controller.useSimulatedLocation(),
-              icon: const Icon(Icons.science),
-              label: const Text('Usar ubicación simulada'),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -538,7 +545,6 @@ class _MapaProximoPageState extends State<MapaProximoPage> {
 
   /// Vista con mapa interactivo y lista de comercios
   Widget _buildMapWithStoresView(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     final userPos = _controller.userPosition!;
     final userLatLng = LatLng(userPos.latitude, userPos.longitude);
 
@@ -547,21 +553,24 @@ class _MapaProximoPageState extends State<MapaProximoPage> {
         // Banner indicador si el usuario ingresó una dirección manual
         if (_controller.manualAddress != null)
           Container(
-            color: Colors.blue.shade50,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            color: AppColors.infoSoft,
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.lg,
+              vertical: AppSpacing.xs,
+            ),
             child: Row(
               children: [
                 const Icon(
                   Icons.edit_location_alt,
                   size: 16,
-                  color: Colors.blue,
+                  color: AppColors.info,
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: AppSpacing.sm),
                 Expanded(
                   child: Text(
                     'Dirección manual: ${_controller.manualAddress}',
-                    style: const TextStyle(
-                      fontSize: 12,
+                    style: AppTypography.helper.copyWith(
+                      color: AppColors.textPrimary,
                       fontWeight: FontWeight.w600,
                     ),
                     maxLines: 1,
@@ -570,7 +579,7 @@ class _MapaProximoPageState extends State<MapaProximoPage> {
                 ),
                 TextButton(
                   onPressed: () => _controller.loadCurrentLocation(),
-                  child: const Text('Usar GPS', style: TextStyle(fontSize: 12)),
+                  child: const Text('Usar GPS'),
                 ),
               ],
             ),
@@ -579,24 +588,31 @@ class _MapaProximoPageState extends State<MapaProximoPage> {
         // Banner indicador si está en modo simulado (sin dirección manual)
         if (_controller.isSimulatedMode && _controller.manualAddress == null)
           Container(
-            color: Colors.amber.shade100,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            color: AppColors.accentSoft,
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppSpacing.lg,
+              vertical: AppSpacing.xs,
+            ),
             child: Row(
               children: [
-                const Icon(Icons.info, size: 16, color: Colors.amber),
-                const SizedBox(width: 8),
-                const Expanded(
+                const Icon(
+                  Icons.info_outline,
+                  size: 16,
+                  color: AppColors.accent,
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                Expanded(
                   child: Text(
                     'Modo Demostración: Coordenadas simuladas activas.',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                    style: AppTypography.helper.copyWith(
+                      color: AppColors.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
                 TextButton(
                   onPressed: () => _controller.loadCurrentLocation(),
-                  child: const Text(
-                    'Usar GPS Real',
-                    style: TextStyle(fontSize: 12),
-                  ),
+                  child: const Text('Usar GPS Real'),
                 ),
               ],
             ),
@@ -680,15 +696,9 @@ class _MapaProximoPageState extends State<MapaProximoPage> {
                         vertical: 6,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Colors.black26,
-                            blurRadius: 4,
-                            offset: Offset(0, 2),
-                          ),
-                        ],
+                        color: AppColors.surface,
+                        borderRadius: AppRadius.pillBorder,
+                        border: Border.all(color: AppColors.border),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -696,14 +706,13 @@ class _MapaProximoPageState extends State<MapaProximoPage> {
                           const Icon(
                             Icons.storefront,
                             size: 16,
-                            color: Colors.deepOrange,
+                            color: AppColors.accent,
                           ),
                           const SizedBox(width: 4),
                           Text(
                             '${_controller.nearbyStores.length} tiendas',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
+                            style: AppTypography.label.copyWith(
+                              color: AppColors.textPrimary,
                             ),
                           ),
                         ],
@@ -723,7 +732,12 @@ class _MapaProximoPageState extends State<MapaProximoPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.lg,
+                  AppSpacing.sm,
+                  AppSpacing.lg,
+                  AppSpacing.xs,
+                ),
                 child: Row(
                   children: [
                     Expanded(
@@ -731,21 +745,17 @@ class _MapaProximoPageState extends State<MapaProximoPage> {
                         'Comercios en tu zona',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.bold),
+                        style: AppTypography.subtitle,
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: AppSpacing.sm),
                     Flexible(
                       child: Text(
                         'Calculado por Haversine',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.end,
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: Colors.grey.shade600,
-                        ),
+                        style: AppTypography.helper,
                       ),
                     ),
                   ],
@@ -756,28 +766,24 @@ class _MapaProximoPageState extends State<MapaProximoPage> {
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 4,
+                  horizontal: AppSpacing.lg,
+                  vertical: AppSpacing.xs,
                 ),
                 child: Row(
                   children: [
-                    const Text(
+                    Text(
                       'Radio:',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
+                      style: AppTypography.label.copyWith(
+                        color: AppColors.textPrimary,
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: AppSpacing.sm),
                     Wrap(
                       spacing: 6,
                       children: [2.0, 5.0, 10.0].map((radius) {
                         final isSelected = _controller.searchRadiusKm == radius;
                         return ChoiceChip(
-                          label: Text(
-                            '${radius.toInt()} km',
-                            style: const TextStyle(fontSize: 11),
-                          ),
+                          label: Text('${radius.toInt()} km'),
                           selected: isSelected,
                           visualDensity: VisualDensity.compact,
                           onSelected: (_) =>
@@ -792,135 +798,138 @@ class _MapaProximoPageState extends State<MapaProximoPage> {
               Expanded(
                 child: _controller.filteredStores.isEmpty
                     ? Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.storefront_outlined,
-                              size: 40,
-                              color: Colors.grey.shade400,
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              'No hay comercios en un radio de ${_controller.searchRadiusKm.toInt()} km',
-                              style: TextStyle(color: Colors.grey.shade600),
-                            ),
-                            const SizedBox(height: 12),
-                            ElevatedButton.icon(
-                              onPressed: () =>
-                                  _controller.updateSearchRadius(10.0),
-                              icon: const Icon(Icons.zoom_out_map, size: 18),
-                              label: const Text('Ampliar radio a 10 km'),
-                              style: ElevatedButton.styleFrom(
-                                visualDensity: VisualDensity.compact,
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.lg,
+                            vertical: AppSpacing.sm,
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              const Icon(
+                                Icons.storefront_outlined,
+                                size: 40,
+                                color: AppColors.textDisabled,
                               ),
-                            ),
-                          ],
+                              const SizedBox(height: AppSpacing.sm),
+                              Text(
+                                'No hay comercios en un radio de ${_controller.searchRadiusKm.toInt()} km',
+                                style: AppTypography.helper,
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: AppSpacing.md),
+                              BdPrimaryButton(
+                                onPressed: () =>
+                                    _controller.updateSearchRadius(10.0),
+                                icon: Icons.zoom_out_map,
+                                label: 'Ampliar radio a 10 km',
+                                fullWidth: false,
+                              ),
+                            ],
+                          ),
                         ),
                       )
                     : ListView.separated(
                         // Deja espacio inferior para que el último comercio
                         // pueda desplazarse por encima del FAB "Mi ubicación"
                         // en pantallas pequeñas (320 x 568).
-                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 88),
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.md,
+                          AppSpacing.xs,
+                          AppSpacing.md,
+                          88,
+                        ),
                         itemCount: _controller.filteredStores.length,
                         separatorBuilder: (context, index) =>
-                            const Divider(height: 1),
+                            const SizedBox(height: AppSpacing.sm),
                         itemBuilder: (context, index) {
                           final store = _controller.filteredStores[index];
                           final isSelected =
                               _controller.selectedStore?.id == store.id;
 
-                          return ListTile(
-                            selected: isSelected,
-                            selectedTileColor: colorScheme.primaryContainer
-                                .withAlpha(50),
-                            leading: CircleAvatar(
-                              backgroundColor: store.isOpen
-                                  ? colorScheme.primaryContainer
-                                  : Colors.grey.shade200,
-                              child: Icon(
-                                Icons.storefront,
-                                color: store.isOpen
-                                    ? colorScheme.primary
-                                    : Colors.grey.shade600,
+                          return BdCard(
+                            backgroundColor: isSelected
+                                ? AppColors.primarySoft
+                                : AppColors.surface,
+                            borderColor: isSelected
+                                ? AppColors.primary
+                                : AppColors.border,
+                            padding: EdgeInsets.zero,
+                            child: ListTile(
+                              selected: isSelected,
+                              selectedTileColor: Colors.transparent,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.md,
+                                vertical: AppSpacing.xs,
                               ),
-                            ),
-                            title: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    store.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
+                              leading: CircleAvatar(
+                                backgroundColor: store.isOpen
+                                    ? AppColors.primarySoft
+                                    : AppColors.surfaceMuted,
+                                child: Icon(
+                                  Icons.storefront,
+                                  color: store.isOpen
+                                      ? AppColors.primary
+                                      : AppColors.textSecondary,
                                 ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 2,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: store.isOpen
-                                        ? Colors.green.withAlpha(30)
-                                        : Colors.grey.withAlpha(30),
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  child: Text(
-                                    store.isOpen ? 'Abierto' : 'Cerrado',
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
-                                      color: store.isOpen
-                                          ? Colors.green.shade800
-                                          : Colors.grey.shade700,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            subtitle: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'A ${store.distanceKm.toStringAsFixed(2)} km de ti',
-                                  style: TextStyle(color: Colors.grey.shade700),
-                                ),
-                                if (store.address.isNotEmpty)
+                              ),
+                              title: Wrap(
+                                spacing: AppSpacing.xs,
+                                runSpacing: AppSpacing.xs,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
                                   Text(
-                                    store.address,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      color: Colors.grey.shade600,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                                    store.name,
+                                    style: AppTypography.bodySemibold,
                                   ),
-                              ],
-                            ),
-                            trailing: IconButton(
-                              icon: const Icon(
-                                Icons.pin_drop,
-                                color: Colors.deepOrange,
+                                  BdStatusBadge(
+                                    label: store.isOpen ? 'Abierto' : 'Cerrado',
+                                    tone: store.isOpen
+                                        ? BdStatusTone.delivered
+                                        : BdStatusTone.neutral,
+                                    compact: true,
+                                  ),
+                                ],
                               ),
-                              onPressed: () {
-                                _controller.selectStore(store);
-                                _mapController.move(
-                                  LatLng(
-                                    store.coordinates.latitude,
-                                    store.coordinates.longitude,
+                              subtitle: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'A ${store.distanceKm.toStringAsFixed(2)} km de ti',
+                                    style: AppTypography.helper,
                                   ),
-                                  16.0,
-                                );
+                                  if (store.address.isNotEmpty)
+                                    Text(
+                                      store.address,
+                                      style: AppTypography.helper,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                ],
+                              ),
+                              trailing: IconButton(
+                                tooltip: 'Centrar en el mapa',
+                                icon: const Icon(
+                                  Icons.pin_drop,
+                                  color: AppColors.accent,
+                                ),
+                                onPressed: () {
+                                  _controller.selectStore(store);
+                                  _mapController.move(
+                                    LatLng(
+                                      store.coordinates.latitude,
+                                      store.coordinates.longitude,
+                                    ),
+                                    16.0,
+                                  );
+                                },
+                              ),
+                              onTap: () {
+                                _controller.selectStore(store);
+                                _showStoreModal(context, store);
                               },
                             ),
-                            onTap: () {
-                              _controller.selectStore(store);
-                              _showStoreModal(context, store);
-                            },
                           );
                         },
                       ),
@@ -935,6 +944,7 @@ class _MapaProximoPageState extends State<MapaProximoPage> {
   void _showStoreModal(BuildContext context, NearbyStore store) {
     showModalBottomSheet(
       context: context,
+      backgroundColor: AppColors.surface,
       // Permite que la hoja use toda la altura disponible y su contenido
       // pueda desplazarse en pantallas pequeñas (320 x 568) o con texto
       // ampliado, en lugar de desbordarse verticalmente.
@@ -945,191 +955,156 @@ class _MapaProximoPageState extends State<MapaProximoPage> {
       builder: (ctx) {
         return SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20.0),
+            padding: AppSpacing.screenPadding,
             child: Column(
               mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Row(
                   children: [
                     CircleAvatar(
                       backgroundColor: store.isOpen
-                          ? Colors.deepOrange
-                          : Colors.grey,
-                      foregroundColor: Colors.white,
+                          ? AppColors.primary
+                          : AppColors.textSecondary,
+                      foregroundColor: AppColors.onPrimary,
                       child: const Icon(Icons.storefront),
                     ),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: AppSpacing.md),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
+                          Wrap(
+                            spacing: AppSpacing.sm,
+                            runSpacing: AppSpacing.xs,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              Expanded(
-                                child: Text(
-                                  store.name,
-                                  style: const TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: store.isOpen
-                                      ? Colors.green.shade50
-                                      : Colors.red.shade50,
-                                  border: Border.all(
-                                    color: store.isOpen
-                                        ? Colors.green
-                                        : Colors.red,
-                                  ),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Text(
-                                  store.isOpen ? 'Abierto' : 'Cerrado',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                    color: store.isOpen
-                                        ? Colors.green.shade800
-                                        : Colors.red.shade800,
-                                  ),
-                                ),
+                              Text(store.name, style: AppTypography.title),
+                              BdStatusBadge(
+                                label: store.isOpen ? 'Abierto' : 'Cerrado',
+                                tone: store.isOpen
+                                    ? BdStatusTone.delivered
+                                    : BdStatusTone.rejected,
+                                compact: true,
                               ),
                             ],
                           ),
+                          const SizedBox(height: 2),
                           Text(
                             'Distancia: ${store.distanceKm.toStringAsFixed(2)} km (${store.formattedDistance})',
-                            style: const TextStyle(color: Colors.grey),
+                            style: AppTypography.helper,
                           ),
                         ],
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.md),
                 if (store.description.isNotEmpty)
                   Padding(
-                    padding: const EdgeInsets.only(bottom: 8.0),
-                    child: Text(
-                      store.description,
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontStyle: FontStyle.italic,
-                      ),
-                    ),
+                    padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                    child: Text(store.description, style: AppTypography.body),
                   ),
                 Row(
                   children: [
                     const Icon(
                       Icons.location_on_outlined,
                       size: 16,
-                      color: Colors.grey,
+                      color: AppColors.textSecondary,
                     ),
                     const SizedBox(width: 6),
                     Expanded(
-                      child: Text(
-                        store.address,
-                        style: const TextStyle(fontSize: 13),
-                      ),
+                      child: Text(store.address, style: AppTypography.helper),
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: AppSpacing.xs),
                 Row(
                   children: [
-                    const Icon(Icons.access_time, size: 16, color: Colors.grey),
+                    const Icon(
+                      Icons.access_time,
+                      size: 16,
+                      color: AppColors.textSecondary,
+                    ),
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
                         'Horario: ${store.openingHours}',
-                        style: const TextStyle(fontSize: 13),
+                        style: AppTypography.helper,
                       ),
                     ),
                   ],
                 ),
                 if (store.phone.isNotEmpty) ...[
-                  const SizedBox(height: 4),
+                  const SizedBox(height: AppSpacing.xs),
                   Row(
                     children: [
                       const Icon(
                         Icons.phone_outlined,
                         size: 16,
-                        color: Colors.grey,
+                        color: AppColors.textSecondary,
                       ),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(
                           'Tel: ${store.phone}',
-                          style: const TextStyle(fontSize: 13),
+                          style: AppTypography.helper,
                         ),
                       ),
                     ],
                   ),
                 ],
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpacing.md),
                 // Modalidades de entrega (RN02)
                 Wrap(
                   spacing: 6,
-                  runSpacing: 4,
+                  runSpacing: 6,
                   children: [
                     if (store.hasOwnDelivery)
-                      _DeliveryBadge(
+                      const _DeliveryBadge(
                         label: 'Delivery Propio',
                         icon: Icons.two_wheeler,
-                        color: Colors.blue.shade700,
+                        color: AppColors.info,
                       ),
                     if (store.allowsExternalDelivery)
-                      _DeliveryBadge(
+                      const _DeliveryBadge(
                         label: 'Repartidor Externo',
                         icon: Icons.delivery_dining,
-                        color: Colors.orange.shade800,
+                        color: AppColors.accent,
                       ),
                     if (store.allowsPickup)
-                      _DeliveryBadge(
+                      const _DeliveryBadge(
                         label: 'Retiro en Tienda',
                         icon: Icons.store,
-                        color: Colors.purple.shade700,
+                        color: AppColors.primary,
                       ),
                   ],
                 ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: () {
-                      Navigator.pop(ctx);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Comercio seleccionado: ${store.name}'),
-                        ),
-                      );
-                    },
-                    icon: const Icon(Icons.shopping_bag_outlined),
-                    label: const Text('Ver Catálogo de Bebidas'),
-                  ),
+                const SizedBox(height: AppSpacing.xl),
+                BdPrimaryButton(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Comercio seleccionado: ${store.name}'),
+                      ),
+                    );
+                  },
+                  icon: Icons.shopping_bag_outlined,
+                  label: 'Ver Catálogo de Bebidas',
                 ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  width: double.infinity,
-                  child: OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.pop(ctx);
-                      ChatLauncher.openStoreChat(
-                        context,
-                        storeId: store.id,
-                        storeName: store.name,
-                      );
-                    },
-                    icon: const Icon(Icons.chat_bubble_outline),
-                    label: const Text('Chatear con el comercio'),
-                  ),
+                const SizedBox(height: AppSpacing.sm),
+                BdSecondaryButton(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    ChatLauncher.openStoreChat(
+                      context,
+                      storeId: store.id,
+                      storeName: store.name,
+                    );
+                  },
+                  icon: Icons.chat_bubble_outline,
+                  label: 'Chatear con el comercio',
                 ),
               ],
             ),

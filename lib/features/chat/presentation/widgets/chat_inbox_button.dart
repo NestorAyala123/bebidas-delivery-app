@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../../app/theme/app_colors.dart';
 import '../../../../core/di/service_locator.dart';
 import '../../../auth/presentation/state/auth_controller.dart';
 import '../../../users/domain/entities/identity_contract.dart';
@@ -108,6 +109,7 @@ class _ChatInboxButtonState extends State<ChatInboxButton> {
       onPressed: _openInbox,
       icon: Badge(
         isLabelVisible: count > 0,
+        backgroundColor: AppColors.accent,
         label: Text(count > 99 ? '99+' : '$count'),
         child: const Icon(Icons.chat_bubble_outline),
       ),

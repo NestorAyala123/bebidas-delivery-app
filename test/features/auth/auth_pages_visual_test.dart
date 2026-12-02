@@ -68,8 +68,14 @@ void main() {
       find.byKey(const Key('register-password')),
       'password123',
     );
+    await tester.enterText(
+      find.byKey(const Key('register-confirm-password')),
+      'password123',
+    );
     await tester.ensureVisible(find.text('Comercio'));
     await tester.tap(find.text('Comercio'));
+    await tester.ensureVisible(find.byKey(const Key('register-terms')));
+    await tester.tap(find.byKey(const Key('register-terms')));
     await tester.ensureVisible(find.text('Crear mi cuenta'));
     await tester.tap(find.text('Crear mi cuenta'));
     await tester.pumpAndSettle();

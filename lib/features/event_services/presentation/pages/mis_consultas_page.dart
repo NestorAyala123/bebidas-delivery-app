@@ -1,6 +1,14 @@
 import 'package:flutter/material.dart';
 
+import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_tokens.dart';
+import '../../../../app/theme/app_typography.dart';
 import '../../../../core/di/service_locator.dart';
+import '../../../../core/widgets/bd_buttons.dart';
+import '../../../../core/widgets/bd_cards.dart';
+import '../../../../core/widgets/bd_feedback.dart';
+import '../../../../core/widgets/bd_navigation.dart';
+import '../../../../core/widgets/bd_status_badge.dart';
 import '../../../chat/domain/entities/chat_conversation.dart';
 import '../../../chat/presentation/chat_launcher.dart';
 import '../../../chat/presentation/widgets/chat_inbox_button.dart';
@@ -125,38 +133,37 @@ class _MisConsultasPageState extends State<MisConsultasPage> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
     return Scaffold(
-      backgroundColor: colorScheme.surfaceContainerLowest,
-      appBar: AppBar(
-        title: const Text('Mis Consultas de Eventos'),
-        centerTitle: true,
-        backgroundColor: colorScheme.primary,
-        foregroundColor: colorScheme.onPrimary,
-        actions: [
+      backgroundColor: AppColors.background,
+      appBar: BdTopBar(
+        eyebrow: 'SERVICE-03 · CONSULTAS',
+        title: 'Mis Consultas de Eventos',
+        extraActions: [
           // Acceso al chat desde servicios (módulo chat).
           const ChatInboxButton(),
           IconButton(
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh, size: AppSizes.iconMd),
             tooltip: 'Actualizar historial',
             onPressed: _load,
           ),
         ],
       ),
-      body: _buildBody(context),
+      body: SafeArea(child: _buildBody(context)),
     );
   }
 
   Widget _buildBody(BuildContext context) {
     if (_controller.isLoading) {
-      return const Center(
+      return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            CircularProgressIndicator(),
-            SizedBox(height: 12),
-            Text('Consultando tus solicitudes de eventos...'),
+            const CircularProgressIndicator(color: AppColors.primary),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              'Consultando tus solicitudes de eventos...',
+              style: AppTypography.body,
+            ),
           ],
         ),
       );
@@ -165,24 +172,19 @@ class _MisConsultasPageState extends State<MisConsultasPage> {
     if (_controller.errorMessage != null && _controller.consultas.isEmpty) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.error_outline, size: 52, color: Colors.red),
-              const SizedBox(height: 12),
-              Text(
-                _controller.errorMessage!,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.red),
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton.icon(
+          padding: AppSpacing.screenPadding,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: BdFeedbackBanner(
+              tone: BdFeedbackTone.error,
+              message: _controller.errorMessage!,
+              action: BdPrimaryButton(
                 onPressed: _load,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Reintentar'),
+                icon: Icons.refresh,
+                label: 'Reintentar',
+                fullWidth: false,
               ),
-            ],
+            ),
           ),
         ),
       );
@@ -197,7 +199,12 @@ class _MisConsultasPageState extends State<MisConsultasPage> {
               : RefreshIndicator(
                   onRefresh: _load,
                   child: ListView.builder(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.lg,
+                      AppSpacing.sm,
+                      AppSpacing.lg,
+                      AppSpacing.xl,
+                    ),
                     itemCount: _filteredConsultas.length,
                     itemBuilder: (context, index) {
                       final consulta = _filteredConsultas[index];
@@ -242,36 +249,16 @@ class _MisConsultasPageState extends State<MisConsultasPage> {
 
   Widget _buildEmptyState(BuildContext context) {
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.event_note_outlined,
-              size: 64,
-              color: Colors.grey.shade400,
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'Aún no tienes consultas de eventos',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 6),
-            const Text(
+      child: SingleChildScrollView(
+        padding: AppSpacing.screenPadding,
+        child: BdEmptyState(
+          icon: Icons.event_note_outlined,
+          title: 'Aún no tienes consultas de eventos',
+          message:
               'Explora las fichas de proveedores y solicita una cotización '
               'para tu próximo evento.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey),
-            ),
-            const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: () => Navigator.maybePop(context),
-              icon: const Icon(Icons.celebration_outlined),
-              label: const Text('Explorar servicios'),
-            ),
-          ],
+          actionLabel: 'Explorar servicios',
+          onAction: () => Navigator.maybePop(context),
         ),
       ),
     );
@@ -306,109 +293,96 @@ class _ConsultaCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      elevation: 2,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Text(
-                    consulta.serviceTitle,
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
+    return BdCard(
+      margin: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(consulta.serviceTitle, style: AppTypography.subtitle),
+              _StatusChip(status: consulta.status),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Wrap(
+            spacing: AppSpacing.md,
+            runSpacing: AppSpacing.xs,
+            children: [
+              _InfoItem(
+                icon: Icons.calendar_today_outlined,
+                label: _formatEventDate(consulta.eventDate),
+              ),
+              _InfoItem(
+                icon: Icons.groups_outlined,
+                label: '${consulta.guestCount} invitados',
+              ),
+              if (consulta.budgetOffered > 0)
+                _InfoItem(
+                  icon: Icons.attach_money,
+                  label:
+                      '\$${consulta.budgetOffered.toStringAsFixed(2)} USD ofrecidos',
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          _InfoItem(icon: Icons.location_on_outlined, label: consulta.location),
+          if (consulta.notes.trim().isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: AppColors.surfaceMuted,
+                borderRadius: AppRadius.fieldBorder,
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Text(consulta.notes, style: AppTypography.helper),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.storefront_outlined,
+                    size: 14,
+                    color: AppColors.primary,
+                  ),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      'Proveedor: ${consulta.providerId}',
+                      style: AppTypography.helper,
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                _StatusChip(status: consulta.status),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 12,
-              runSpacing: 6,
-              children: [
-                _InfoItem(
-                  icon: Icons.calendar_today_outlined,
-                  label: _formatEventDate(consulta.eventDate),
-                ),
-                _InfoItem(
-                  icon: Icons.groups_outlined,
-                  label: '${consulta.guestCount} invitados',
-                ),
-                if (consulta.budgetOffered > 0)
-                  _InfoItem(
-                    icon: Icons.attach_money,
-                    label:
-                        '\$${consulta.budgetOffered.toStringAsFixed(2)} ofrecidos',
+                ],
+              ),
+              OutlinedButton.icon(
+                onPressed: onChat,
+                icon: const Icon(Icons.chat_bubble_outline, size: 16),
+                label: const Text('Chat con Nibia'),
+                style: OutlinedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                    vertical: AppSpacing.xs,
                   ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            _InfoItem(
-              icon: Icons.location_on_outlined,
-              label: consulta.location,
-            ),
-            if (consulta.notes.trim().isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade50,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: Colors.grey.shade200),
-                ),
-                child: Text(
-                  consulta.notes,
-                  style: const TextStyle(fontSize: 12, height: 1.35),
                 ),
               ),
             ],
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Icon(
-                  Icons.storefront_outlined,
-                  size: 14,
-                  color: colorScheme.primary,
-                ),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    'Proveedor: ${consulta.providerId}',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-                OutlinedButton.icon(
-                  onPressed: onChat,
-                  icon: const Icon(Icons.chat_bubble_outline, size: 16),
-                  label: const Text('Chat con Nibia'),
-                  style: OutlinedButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -429,30 +403,18 @@ class _StatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (label, color) = switch (status) {
-      ConsultaServicioStatus.pendiente => ('Pendiente', Colors.orange),
-      ConsultaServicioStatus.respondida => ('Respondida', Colors.blue),
-      ConsultaServicioStatus.aceptada => ('Aceptada', Colors.green),
-      ConsultaServicioStatus.rechazada => ('Rechazada', Colors.red),
-      ConsultaServicioStatus.cancelada => ('Cancelada', Colors.grey),
+    final (label, tone) = switch (status) {
+      ConsultaServicioStatus.pendiente => ('Pendiente', BdStatusTone.pending),
+      ConsultaServicioStatus.respondida => (
+        'Respondida',
+        BdStatusTone.inTransit,
+      ),
+      ConsultaServicioStatus.aceptada => ('Aceptada', BdStatusTone.accepted),
+      ConsultaServicioStatus.rechazada => ('Rechazada', BdStatusTone.rejected),
+      ConsultaServicioStatus.cancelada => ('Cancelada', BdStatusTone.neutral),
     };
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withAlpha(25),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withAlpha(100)),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 10,
-          fontWeight: FontWeight.bold,
-          color: color.shade800,
-        ),
-      ),
-    );
+    return BdStatusBadge(label: label, tone: tone, compact: true);
   }
 }
 
@@ -467,9 +429,9 @@ class _InfoItem extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 13, color: Theme.of(context).colorScheme.primary),
+        Icon(icon, size: 13, color: AppColors.primary),
         const SizedBox(width: 3),
-        Text(label, style: const TextStyle(fontSize: 12)),
+        Flexible(child: Text(label, style: const TextStyle(fontSize: 12))),
       ],
     );
   }

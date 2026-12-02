@@ -1,5 +1,14 @@
 import 'package:flutter/material.dart';
 
+import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_tokens.dart';
+import '../../../../app/theme/app_typography.dart';
+import '../../../../core/widgets/bd_buttons.dart';
+import '../../../../core/widgets/bd_cards.dart';
+import '../../../../core/widgets/bd_feedback.dart';
+import '../../../../core/widgets/bd_navigation.dart';
+import '../../../../core/widgets/bd_status_badge.dart';
+import '../../../../core/widgets/bd_text_field.dart';
 import '../../domain/entities/order.dart';
 import '../../domain/entities/order_status.dart';
 import '../../domain/services/order_flow_service.dart';
@@ -7,8 +16,8 @@ import '../controllers/order_flow_controller.dart';
 import '../order_flow_factory.dart';
 import 'checkout_page.dart';
 
-/// Estado del pedido, alternativas sin repartidores (RN03) y acceso al
-/// checkout de modalidad/pago.
+/// Pantalla `CLIENT-07`: seguimiento del pedido, alternativas sin repartidores
+/// (RN03) y acceso al checkout de modalidad/pago.
 class PedidoEstadoPage extends StatefulWidget {
   final String orderId;
   final OrderFlowController? controller;
@@ -29,7 +38,9 @@ class _PedidoEstadoPageState extends State<PedidoEstadoPage> {
     _ownsController = widget.controller == null;
     _controller = widget.controller ?? buildOrderFlowController();
     _controller.addListener(_onUpdate);
-    _controller.loadOrder(widget.orderId);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _controller.loadOrder(widget.orderId);
+    });
   }
 
   void _onUpdate() {
@@ -51,7 +62,7 @@ class _PedidoEstadoPageState extends State<PedidoEstadoPage> {
 
     final changed = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(
+      MaterialPageRoute<bool>(
         builder: (_) => CheckoutPage(order: order, controller: _controller),
       ),
     );
@@ -81,32 +92,46 @@ class _PedidoEstadoPageState extends State<PedidoEstadoPage> {
     final action = await showModalBottomSheet<OrderNoDriversAction>(
       context: context,
       showDragHandle: true,
+      backgroundColor: AppColors.surface,
       builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 0, 20, 4),
-              child: Text(
-                'No hay repartidores disponibles',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.screenMargin,
+                  0,
+                  AppSpacing.screenMargin,
+                  AppSpacing.xs,
+                ),
+                child: Text(
+                  'No hay repartidores disponibles',
+                  style: AppTypography.title,
+                ),
               ),
-            ),
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 0, 20, 12),
-              child: Text(
-                'RN03: elige cómo continuar con tu pedido.',
-                style: TextStyle(fontSize: 12, color: Colors.grey),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpacing.screenMargin,
+                  0,
+                  AppSpacing.screenMargin,
+                  AppSpacing.md,
+                ),
+                child: Text(
+                  'RN03: elige cómo continuar con tu pedido.',
+                  style: AppTypography.helper,
+                ),
               ),
-            ),
-            for (final option in _controller.noDriverActions)
-              ListTile(
-                leading: Icon(_iconFor(option)),
-                title: Text(option.label),
-                onTap: () => Navigator.pop(context, option),
-              ),
-          ],
+              for (final option in _controller.noDriverActions)
+                ListTile(
+                  leading: Icon(_iconFor(option), color: AppColors.primary),
+                  title: Text(option.label, style: AppTypography.bodyMedium),
+                  onTap: () => Navigator.pop(context, option),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -132,26 +157,45 @@ class _PedidoEstadoPageState extends State<PedidoEstadoPage> {
 
     final value = await showDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Aumentar tarifa'),
-        content: TextField(
-          controller: controller,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(
-            labelText: 'Nueva tarifa de envío',
-            prefixText: '\$ ',
+      builder: (context) => Dialog(
+        insetPadding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.screenMargin,
+          vertical: AppSpacing.xl,
+        ),
+        shape: const RoundedRectangleBorder(borderRadius: AppRadius.cardBorder),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 400),
+          child: Padding(
+            padding: const EdgeInsets.all(AppSpacing.screenMargin),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Aumentar tarifa', style: AppTypography.title),
+                const SizedBox(height: AppSpacing.md),
+                BdTextField(
+                  controller: controller,
+                  label: 'Nueva tarifa de envío (USD)',
+                  hintText: '0.00',
+                  prefixIcon: Icons.attach_money,
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                BdPrimaryButton(
+                  label: 'Ofertar',
+                  onPressed: () => Navigator.pop(context, controller.text),
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                BdSecondaryButton(
+                  label: 'Cancelar',
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ],
+            ),
           ),
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text),
-            child: const Text('Ofertar'),
-          ),
-        ],
       ),
     );
 
@@ -161,92 +205,104 @@ class _PedidoEstadoPageState extends State<PedidoEstadoPage> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     final order = _order;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text('Pedido ${widget.orderId}'),
-        backgroundColor: colorScheme.primary,
-        foregroundColor: colorScheme.onPrimary,
+      backgroundColor: AppColors.background,
+      appBar: BdTopBar(
+        eyebrow: 'CLIENT-07 · BEBIDAS DELIVERY',
+        title: 'Pedido ${widget.orderId}',
       ),
-      body: order == null
-          ? Center(
-              child: _controller.errorMessage != null
-                  ? Text(_controller.errorMessage!)
-                  : const CircularProgressIndicator(),
-            )
-          : ListView(
-              padding: const EdgeInsets.all(16),
-              children: [
-                _StatusHeader(order: order),
-                const SizedBox(height: 16),
-                Card(
-                  child: Column(
-                    children: [
-                      _infoTile(
-                        Icons.delivery_dining,
-                        'Modalidad',
-                        _modeLabel(order),
-                      ),
-                      _infoTile(
-                        Icons.payments_outlined,
-                        'Método de pago',
-                        order.isPaymentRegistered
-                            ? order.paymentMethod!.label
-                            : 'Pendiente de registrar',
-                      ),
-                      _infoTile(
-                        Icons.location_on_outlined,
-                        'Dirección',
-                        order.deliveryAddress,
-                      ),
-                      _infoTile(
-                        Icons.receipt_long_outlined,
-                        'Total',
-                        '\$${order.total.toStringAsFixed(2)} '
-                            '(envío \$${order.deliveryFee.toStringAsFixed(2)})',
-                      ),
-                      _infoTile(
-                        Icons.inventory_2_outlined,
-                        'Envases faltantes',
-                        '\$${order.missingContainersFee.toStringAsFixed(2)}',
-                      ),
-                    ],
-                  ),
+      body: SafeArea(
+        child: order == null
+            ? Center(
+                child: Padding(
+                  padding: AppSpacing.screenPadding,
+                  child: _controller.errorMessage != null
+                      ? BdFeedbackBanner(
+                          message: _controller.errorMessage!,
+                          tone: BdFeedbackTone.error,
+                        )
+                      : const CircularProgressIndicator(),
                 ),
-                const SizedBox(height: 20),
-                const Text(
-                  'Seguimiento',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 8),
-                if (order.status == OrderStatus.cancelled ||
-                    order.status == OrderStatus.rejected)
-                  Card(
-                    color: Colors.red.shade50,
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Text(
-                        order.status == OrderStatus.cancelled
-                            ? 'Este pedido fue cancelado.'
-                            : 'El comercio rechazó este pedido.',
-                      ),
+              )
+            : SingleChildScrollView(
+                padding: AppSpacing.screenPadding,
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 600),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _StatusHeader(order: order),
+                        const SizedBox(height: AppSpacing.md),
+                        BdCard(
+                          child: Column(
+                            children: [
+                              _infoRow(
+                                Icons.delivery_dining_outlined,
+                                'Modalidad',
+                                _modeLabel(order),
+                              ),
+                              const Divider(height: AppSpacing.lg),
+                              _infoRow(
+                                Icons.payments_outlined,
+                                'Método de pago',
+                                order.isPaymentRegistered
+                                    ? order.paymentMethod!.label
+                                    : 'Pendiente de registrar',
+                              ),
+                              const Divider(height: AppSpacing.lg),
+                              _infoRow(
+                                Icons.location_on_outlined,
+                                'Dirección',
+                                order.deliveryAddress,
+                              ),
+                              const Divider(height: AppSpacing.lg),
+                              _infoRow(
+                                Icons.receipt_long_outlined,
+                                'Total',
+                                '\$${order.total.toStringAsFixed(2)} USD '
+                                    '(envío \$${order.deliveryFee.toStringAsFixed(2)} USD)',
+                              ),
+                              const Divider(height: AppSpacing.lg),
+                              _infoRow(
+                                Icons.inventory_2_outlined,
+                                'Envases faltantes',
+                                '\$${order.missingContainersFee.toStringAsFixed(2)} USD',
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.lg),
+                        Text('Seguimiento', style: AppTypography.subtitle),
+                        const SizedBox(height: AppSpacing.sm),
+                        if (order.status == OrderStatus.cancelled ||
+                            order.status == OrderStatus.rejected)
+                          BdFeedbackBanner(
+                            message: order.status == OrderStatus.cancelled
+                                ? 'Este pedido fue cancelado.'
+                                : 'El comercio rechazó este pedido.',
+                            tone: BdFeedbackTone.error,
+                          )
+                        else
+                          BdCard(child: _Timeline(current: order.status)),
+                        const SizedBox(height: AppSpacing.lg),
+                        ..._actionButtons(order),
+                        if (!order.status.isTerminal) ...[
+                          const SizedBox(height: AppSpacing.sm),
+                          BdSecondaryButton(
+                            label: 'Editar modalidad y método de pago',
+                            icon: Icons.tune_outlined,
+                            onPressed: _openCheckout,
+                          ),
+                        ],
+                      ],
                     ),
-                  )
-                else
-                  _Timeline(current: order.status),
-                const SizedBox(height: 24),
-                ..._actionButtons(order),
-                const SizedBox(height: 12),
-                if (!order.status.isTerminal)
-                  OutlinedButton.icon(
-                    onPressed: _openCheckout,
-                    icon: const Icon(Icons.tune),
-                    label: const Text('Editar modalidad y método de pago'),
                   ),
-              ],
-            ),
+                ),
+              ),
+      ),
     );
   }
 
@@ -256,50 +312,54 @@ class _PedidoEstadoPageState extends State<PedidoEstadoPage> {
     switch (order.status) {
       case OrderStatus.created:
         buttons.add(
-          ElevatedButton.icon(
+          BdPrimaryButton(
             onPressed: _controller.isSaving
                 ? null
                 : () => _advance(OrderStatus.confirmed),
-            icon: const Icon(Icons.verified_outlined),
-            label: const Text('Confirmar pedido'),
+            icon: Icons.verified_outlined,
+            isLoading: _controller.isSaving,
+            label: 'Confirmar pedido',
           ),
         );
       case OrderStatus.confirmed:
         buttons.add(
-          ElevatedButton.icon(
+          BdPrimaryButton(
             onPressed: _controller.isSaving
                 ? null
                 : () => _advance(OrderStatus.lookingForDriver),
-            icon: const Icon(Icons.search),
-            label: const Text('Buscar repartidor'),
+            icon: Icons.search,
+            isLoading: _controller.isSaving,
+            label: 'Buscar repartidor',
           ),
         );
       case OrderStatus.lookingForDriver:
         buttons.add(
-          ElevatedButton.icon(
+          BdAccentButton(
             onPressed: _openNoDriversSheet,
-            icon: const Icon(Icons.help_outline),
-            label: const Text('Ver alternativas sin repartidores'),
+            icon: Icons.help_outline,
+            label: 'Ver alternativas sin repartidores',
           ),
         );
       case OrderStatus.driverAssigned:
         buttons.add(
-          ElevatedButton.icon(
+          BdPrimaryButton(
             onPressed: _controller.isSaving
                 ? null
                 : () => _advance(OrderStatus.inDelivery),
-            icon: const Icon(Icons.local_shipping_outlined),
-            label: const Text('Iniciar entrega'),
+            icon: Icons.local_shipping_outlined,
+            isLoading: _controller.isSaving,
+            label: 'Iniciar entrega',
           ),
         );
       case OrderStatus.inDelivery:
         buttons.add(
-          ElevatedButton.icon(
+          BdPrimaryButton(
             onPressed: _controller.isSaving
                 ? null
                 : () => _advance(OrderStatus.delivered),
-            icon: const Icon(Icons.check_circle_outline),
-            label: const Text('Marcar como entregado'),
+            icon: Icons.check_circle_outline,
+            isLoading: _controller.isSaving,
+            label: 'Marcar como entregado',
           ),
         );
       case OrderStatus.preparing:
@@ -326,19 +386,36 @@ class _PedidoEstadoPageState extends State<PedidoEstadoPage> {
     OrderNoDriversAction.wait => Icons.hourglass_empty,
     OrderNoDriversAction.increaseOffer => Icons.trending_up,
     OrderNoDriversAction.pickupAtStore => Icons.shopping_bag_outlined,
-    OrderNoDriversAction.useStoreOwnDelivery => Icons.storefront,
+    OrderNoDriversAction.useStoreOwnDelivery => Icons.storefront_outlined,
     OrderNoDriversAction.cancelOrder => Icons.cancel_outlined,
   };
 
-  Widget _infoTile(IconData icon, String label, String value) {
-    return ListTile(
-      dense: true,
-      leading: Icon(icon),
-      title: Text(label, style: const TextStyle(fontSize: 12)),
-      subtitle: Text(
-        value,
-        style: const TextStyle(fontWeight: FontWeight.w600),
-      ),
+  Widget _infoRow(IconData icon, String label, String value) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: AppColors.primarySoft,
+            borderRadius: AppRadius.fieldBorder,
+          ),
+          alignment: Alignment.center,
+          child: Icon(icon, size: AppSizes.iconSm, color: AppColors.primary),
+        ),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: AppTypography.helper),
+              const SizedBox(height: 2),
+              Text(value, style: AppTypography.bodySemibold),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -350,32 +427,48 @@ class _StatusHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: colorScheme.primaryContainer.withAlpha(90),
-        borderRadius: BorderRadius.circular(14),
-      ),
+    return BdCard(
+      backgroundColor: AppColors.primarySoft,
+      borderColor: AppColors.primaryBorder,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            _label(order.status),
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(_label(order.status), style: AppTypography.title),
+              BdStatusBadge(
+                label: order.status.displayName,
+                tone: _tone(order.status),
+                compact: true,
+              ),
+            ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: AppSpacing.xs),
           Text(
             order.isCheckoutReady
                 ? 'Checkout completo'
                 : 'Falta registrar modalidad o método de pago',
-            style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+            style: AppTypography.helper,
           ),
         ],
       ),
     );
   }
+
+  static BdStatusTone _tone(OrderStatus status) => switch (status) {
+    OrderStatus.delivered ||
+    OrderStatus.readyForPickup => BdStatusTone.delivered,
+    OrderStatus.cancelled || OrderStatus.rejected => BdStatusTone.rejected,
+    OrderStatus.inDelivery ||
+    OrderStatus.driverAssigned => BdStatusTone.inTransit,
+    OrderStatus.confirmed ||
+    OrderStatus.preparing ||
+    OrderStatus.pickedUp => BdStatusTone.accepted,
+    _ => BdStatusTone.pending,
+  };
 
   static String _label(OrderStatus status) => switch (status) {
     OrderStatus.created => 'Pedido creado',
@@ -425,31 +518,35 @@ class _Timeline extends StatelessWidget {
                         ? Icons.check_circle
                         : Icons.radio_button_unchecked,
                     color: i <= currentIndex
-                        ? Theme.of(context).colorScheme.primary
-                        : Colors.grey,
-                    size: 20,
+                        ? AppColors.primary
+                        : AppColors.textDisabled,
+                    size: AppSizes.iconSm,
                   ),
                   if (i < _steps.length - 1)
                     Container(
                       width: 2,
-                      height: 28,
+                      height: 26,
                       color: i < currentIndex
-                          ? Theme.of(context).colorScheme.primary
-                          : Colors.grey.shade300,
+                          ? AppColors.primary
+                          : AppColors.border,
                     ),
                 ],
               ),
-              const SizedBox(width: 12),
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(
-                  _steps[i].$2,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: i == currentIndex
-                        ? FontWeight.bold
-                        : FontWeight.normal,
-                    color: i <= currentIndex ? null : Colors.grey,
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 1),
+                  child: Text(
+                    _steps[i].$2,
+                    style: i == currentIndex
+                        ? AppTypography.bodySemibold.copyWith(
+                            color: AppColors.primary,
+                          )
+                        : AppTypography.body.copyWith(
+                            color: i <= currentIndex
+                                ? AppColors.textPrimary
+                                : AppColors.textSecondary,
+                          ),
                   ),
                 ),
               ),

@@ -1,5 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_tokens.dart';
+import '../../../../app/theme/app_typography.dart';
+import '../../../../core/widgets/bd_buttons.dart';
+import '../../../../core/widgets/bd_cards.dart';
+import '../../../../core/widgets/bd_navigation.dart';
+import '../../../../core/widgets/bd_status_badge.dart';
 import '../../../auth/presentation/state/current_identity.dart';
 import '../../../chat/domain/entities/chat_conversation.dart';
 import '../../../chat/presentation/chat_launcher.dart';
@@ -17,258 +24,219 @@ class DetalleFichaPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     final identity = currentIdentity();
     final canRequestQuote =
         identity == null || identity.rbacRole == Role.client;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Ficha de Proveedor'),
-        centerTitle: true,
-        backgroundColor: colorScheme.primary,
-        foregroundColor: colorScheme.onPrimary,
+      backgroundColor: AppColors.background,
+      appBar: const BdTopBar(
+        eyebrow: 'SERVICE-02 · DETALLE',
+        title: 'Ficha de Proveedor',
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Cabecera con Icono y Tipo de Servicio
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: colorScheme.primaryContainer.withAlpha(50),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: colorScheme.primary.withAlpha(40)),
-              ),
-              child: Row(
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: AppSpacing.screenPadding,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 620),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  CircleAvatar(
-                    radius: 30,
-                    backgroundColor: colorScheme.primary,
-                    foregroundColor: colorScheme.onPrimary,
-                    child: Icon(_getIconForType(ficha.serviceType), size: 30),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                  // Cabecera con Icono y Tipo de Servicio
+                  BdCard(
+                    backgroundColor: AppColors.primarySoft,
+                    borderColor: AppColors.primaryBorder,
+                    child: Row(
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colorScheme.primary,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            _getLabelForType(ficha.serviceType).toUpperCase(),
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.bold,
-                              color: colorScheme.onPrimary,
-                            ),
+                        CircleAvatar(
+                          radius: 28,
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: AppColors.onPrimary,
+                          child: Icon(
+                            _getIconForType(ficha.serviceType),
+                            size: 28,
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        Text(
-                          ficha.title,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
+                        const SizedBox(width: AppSpacing.lg),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              BdStatusBadge(
+                                label: _getLabelForType(ficha.serviceType)
+                                    .toUpperCase(),
+                                tone: BdStatusTone.accepted,
+                                compact: true,
+                              ),
+                              const SizedBox(height: AppSpacing.xs),
+                              Text(ficha.title, style: AppTypography.title),
+                            ],
                           ),
                         ),
                       ],
                     ),
                   ),
+                  const SizedBox(height: AppSpacing.md),
+
+                  // Tarjeta de Precio Estimado
+                  BdCard(
+                    backgroundColor: AppColors.accentSoft,
+                    borderColor: AppColors.accentBorder,
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final info = Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Tarifa / Presupuesto Estimado',
+                              style: AppTypography.bodySemibold,
+                            ),
+                            Text(
+                              'Precio referencial en USD para eventos',
+                              style: AppTypography.helper,
+                            ),
+                          ],
+                        );
+                        final price = Text(
+                          '\$${ficha.estimatedPrice.toStringAsFixed(2)}',
+                          style: AppTypography.title.copyWith(
+                            fontSize: 22,
+                            color: AppColors.accent,
+                          ),
+                        );
+
+                        if (constraints.maxWidth < 360) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              info,
+                              const SizedBox(height: AppSpacing.sm),
+                              price,
+                            ],
+                          );
+                        }
+                        return Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(child: info),
+                            const SizedBox(width: AppSpacing.sm),
+                            price,
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+
+                  // Ubicación y Contacto
+                  Text(
+                    'Información del Proveedor',
+                    style: AppTypography.subtitle,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  BdCard(
+                    child: Column(
+                      children: [
+                        _InfoRow(
+                          icon: Icons.location_on,
+                          title: 'Zona de Cobertura',
+                          subtitle: ficha.locationLabel,
+                          color: AppColors.accent,
+                        ),
+                        const Divider(height: AppSpacing.lg),
+                        _InfoRow(
+                          icon: Icons.phone,
+                          title: 'Teléfono / WhatsApp',
+                          subtitle: ficha.contactPhone,
+                          color: AppColors.primary,
+                        ),
+                        const Divider(height: AppSpacing.lg),
+                        _InfoRow(
+                          icon: Icons.verified_user,
+                          title: 'Estado del Servicio',
+                          subtitle: ficha.isAvailable
+                              ? 'Disponible para contrataciones'
+                              : 'No disponible temporalmente',
+                          color: ficha.isAvailable
+                              ? AppColors.info
+                              : AppColors.textSecondary,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+
+                  // Descripción Detallada
+                  Text('Descripción y Alcance', style: AppTypography.subtitle),
+                  const SizedBox(height: AppSpacing.sm),
+                  BdCard(
+                    child: Text(ficha.description, style: AppTypography.body),
+                  ),
+                  const SizedBox(height: AppSpacing.lg),
+
+                  // Acción principal: solicitar cotización / consulta
+                  if (canRequestQuote) ...[
+                    BdAccentButton(
+                      onPressed: () => _openConsulta(context),
+                      icon: Icons.request_quote_outlined,
+                      label: 'Solicitar Cotización / Consulta',
+                    ),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+
+                  // Botones de Acción
+                  LayoutBuilder(
+                    builder: (context, constraints) {
+                      final callButton = BdSecondaryButton(
+                        onPressed: () {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                'Contactando a: ${ficha.contactPhone}',
+                              ),
+                            ),
+                          );
+                        },
+                        icon: Icons.call,
+                        label: 'Llamar',
+                      );
+                      final chatButton = ElevatedButton.icon(
+                        onPressed: () => ChatLauncher.open(
+                          context,
+                          counterpartId: ficha.providerId,
+                          counterpartName: 'Proveedor ${ficha.providerId}',
+                          role: ChatPeerRole.eventProvider,
+                          contextId: ficha.id,
+                          contextLabel: ficha.title,
+                        ),
+                        icon: const Icon(Icons.chat),
+                        label: const Text('Contactar Chat'),
+                      );
+
+                      if (constraints.maxWidth < 420) {
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            callButton,
+                            const SizedBox(height: AppSpacing.sm),
+                            chatButton,
+                          ],
+                        );
+                      }
+                      return Row(
+                        children: [
+                          Expanded(child: callButton),
+                          const SizedBox(width: AppSpacing.md),
+                          Expanded(child: chatButton),
+                        ],
+                      );
+                    },
+                  ),
                 ],
               ),
             ),
-            const SizedBox(height: 20),
-
-            // Tarjeta de Precio Estimado
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.green.withAlpha(20),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.green.withAlpha(60)),
-              ),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  const info = Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Tarifa / Presupuesto Estimado',
-                        style: TextStyle(fontSize: 12, color: Colors.black54),
-                      ),
-                      Text(
-                        'Precio referencial para eventos',
-                        style: TextStyle(fontSize: 11, color: Colors.grey),
-                      ),
-                    ],
-                  );
-                  final price = Text(
-                    '\$${ficha.estimatedPrice.toStringAsFixed(2)}',
-                    style: const TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.green,
-                    ),
-                  );
-
-                  if (constraints.maxWidth < 360) {
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [info, const SizedBox(height: 8), price],
-                    );
-                  }
-                  return Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Expanded(child: info),
-                      const SizedBox(width: 8),
-                      price,
-                    ],
-                  );
-                },
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // Ubicación y Contacto
-            const Text(
-              'Información del Proveedor',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 12),
-            _InfoRow(
-              icon: Icons.location_on,
-              title: 'Zona de Cobertura',
-              subtitle: ficha.locationLabel,
-              color: Colors.redAccent,
-            ),
-            const SizedBox(height: 12),
-            _InfoRow(
-              icon: Icons.phone,
-              title: 'Teléfono / WhatsApp',
-              subtitle: ficha.contactPhone,
-              color: Colors.green,
-            ),
-            const SizedBox(height: 12),
-            _InfoRow(
-              icon: Icons.verified_user,
-              title: 'Estado del Servicio',
-              subtitle: ficha.isAvailable
-                  ? 'Disponible para contrataciones'
-                  : 'No disponible temporalmente',
-              color: ficha.isAvailable ? Colors.blue : Colors.grey,
-            ),
-            const SizedBox(height: 20),
-
-            // Descripción Detallada
-            const Text(
-              'Descripción y Alcance',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.grey.shade50,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.grey.shade200),
-              ),
-              child: Text(
-                ficha.description,
-                style: const TextStyle(fontSize: 14, height: 1.5),
-              ),
-            ),
-            const SizedBox(height: 20),
-
-            // Acción principal: solicitar cotización / consulta
-            if (canRequestQuote)
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: () => _openConsulta(context),
-                  icon: const Icon(Icons.request_quote_outlined),
-                  label: const Text(
-                    'Solicitar Cotización / Consulta',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                  ),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: colorScheme.primary,
-                    foregroundColor: colorScheme.onPrimary,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                ),
-              ),
-            const SizedBox(height: 24),
-
-            // Botones de Acción
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final callButton = OutlinedButton.icon(
-                  onPressed: () {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('Contactando a: ${ficha.contactPhone}'),
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.call),
-                  label: const Text('Llamar'),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                  ),
-                );
-                final chatButton = ElevatedButton.icon(
-                  onPressed: () => ChatLauncher.open(
-                    context,
-                    counterpartId: ficha.providerId,
-                    counterpartName: 'Proveedor ${ficha.providerId}',
-                    role: ChatPeerRole.eventProvider,
-                    contextId: ficha.id,
-                    contextLabel: ficha.title,
-                  ),
-                  icon: const Icon(Icons.chat),
-                  label: const Text('Contactar Chat'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: colorScheme.primary,
-                    foregroundColor: colorScheme.onPrimary,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                  ),
-                );
-
-                if (constraints.maxWidth < 420) {
-                  return Column(
-                    children: [
-                      SizedBox(width: double.infinity, child: callButton),
-                      const SizedBox(height: 10),
-                      SizedBox(width: double.infinity, child: chatButton),
-                    ],
-                  );
-                }
-                return Row(
-                  children: [
-                    Expanded(child: callButton),
-                    const SizedBox(width: 12),
-                    Expanded(child: chatButton),
-                  ],
-                );
-              },
-            ),
-          ],
+          ),
         ),
       ),
     );

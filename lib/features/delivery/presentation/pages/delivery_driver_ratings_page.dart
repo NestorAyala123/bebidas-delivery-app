@@ -1,8 +1,16 @@
 import 'package:flutter/material.dart';
 
+import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_tokens.dart';
+import '../../../../app/theme/app_typography.dart';
 import '../../../../core/di/service_locator.dart';
-import '../../../users/domain/entities/identity_contract.dart';
+import '../../../../core/widgets/bd_buttons.dart';
+import '../../../../core/widgets/bd_cards.dart';
+import '../../../../core/widgets/bd_feedback.dart';
+import '../../../../core/widgets/bd_navigation.dart';
+import '../../../../core/widgets/bd_rating_control.dart';
 import '../../../ratings/domain/entities/rating.dart';
+import '../../../users/domain/entities/identity_contract.dart';
 import '../../domain/use_cases/get_driver_ratings_use_case.dart';
 import '../utils/delivery_formatters.dart';
 
@@ -77,46 +85,45 @@ class _DeliveryDriverRatingsPageState extends State<DeliveryDriverRatingsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Mis Calificaciones'),
-        actions: [
+      backgroundColor: AppColors.background,
+      appBar: BdTopBar(
+        eyebrow: 'FEEDBACK-01 · CALIFICACIONES',
+        title: 'Mis Calificaciones',
+        extraActions: [
           IconButton(
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh, size: AppSizes.iconMd),
             tooltip: 'Refrescar',
             onPressed: _isLoading ? null : _loadRatings,
           ),
         ],
       ),
-      body: _buildBody(),
+      body: SafeArea(child: _buildBody()),
     );
   }
 
   Widget _buildBody() {
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return const Center(
+        child: CircularProgressIndicator(color: AppColors.primary),
+      );
     }
 
     if (_errorMessage != null) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.error_outline, size: 48, color: Colors.red.shade700),
-              const SizedBox(height: 12),
-              Text(
-                _errorMessage!,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.red.shade900, fontSize: 16),
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton.icon(
+          padding: AppSpacing.screenPadding,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: BdFeedbackBanner(
+              tone: BdFeedbackTone.error,
+              message: _errorMessage!,
+              action: BdPrimaryButton(
                 onPressed: _loadRatings,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Reintentar'),
+                icon: Icons.refresh,
+                label: 'Reintentar',
+                fullWidth: false,
               ),
-            ],
+            ),
           ),
         ),
       );
@@ -124,19 +131,12 @@ class _DeliveryDriverRatingsPageState extends State<DeliveryDriverRatingsPage> {
 
     if (_ratings.isEmpty) {
       return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.star_outline, size: 48, color: Colors.amber),
-              const SizedBox(height: 12),
-              const Text(
-                'Aún no tiene calificaciones recibidas.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 16),
-              ),
-            ],
+        child: SingleChildScrollView(
+          padding: AppSpacing.screenPadding,
+          child: const BdEmptyState(
+            icon: Icons.star_outline,
+            title: 'Sin calificaciones',
+            message: 'Aún no tiene calificaciones recibidas.',
           ),
         ),
       );
@@ -145,75 +145,114 @@ class _DeliveryDriverRatingsPageState extends State<DeliveryDriverRatingsPage> {
     return RefreshIndicator(
       onRefresh: _loadRatings,
       child: ListView(
-        padding: const EdgeInsets.all(12),
+        padding: AppSpacing.screenPadding,
         children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 620),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text(
-                    'Promedio de calificaciones',
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  Text(
-                    '${_averageScore.toStringAsFixed(1)} / 5',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 18,
-                      color: Colors.amber,
+                  BdCard(
+                    backgroundColor: AppColors.accentSoft,
+                    borderColor: AppColors.accentBorder,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: AppSpacing.sm,
+                          runSpacing: AppSpacing.xs,
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              'Promedio de calificaciones',
+                              style: AppTypography.bodySemibold,
+                            ),
+                            Text(
+                              '${_averageScore.toStringAsFixed(1)} / 5',
+                              style: AppTypography.title.copyWith(
+                                fontSize: 20,
+                                color: AppColors.accent,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.sm),
+                        BdRatingControl(
+                          score: _averageScore.round().clamp(0, 5),
+                          starSize: 22,
+                        ),
+                      ],
                     ),
                   ),
+                  const SizedBox(height: AppSpacing.lg),
+                  Text(
+                    'Calificaciones recibidas (${_ratings.length})',
+                    style: AppTypography.subtitle,
+                  ),
+                  const SizedBox(height: AppSpacing.sm),
+                  ..._ratings.map(_buildRatingCard),
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 8),
-          Text('Calificaciones recibidas (${_ratings.length})'),
-          const SizedBox(height: 8),
-          ..._ratings.map(_buildRatingCard),
         ],
       ),
     );
   }
 
   Widget _buildRatingCard(Rating rating) {
-    return Card(
+    return BdCard(
       key: Key('driver-rating-${rating.deliveryRequestId}'),
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Expanded(child: Text('Entrega #${rating.deliveryRequestId}')),
-                Row(
-                  children: [
-                    const Icon(Icons.star, color: Colors.amber, size: 20),
-                    const SizedBox(width: 4),
-                    Text(
-                      '${rating.score} / 5',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
+      margin: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                'Entrega #${rating.deliveryRequestId}',
+                style: AppTypography.bodySemibold,
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.star_rounded,
+                    color: AppColors.accent,
+                    size: 20,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '${rating.score} / 5',
+                    style: AppTypography.bodySemibold.copyWith(
+                      color: AppColors.accent,
                     ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              rating.hasComment
-                  ? 'Comentario: ${rating.comment}'
-                  : 'Sin comentario.',
-              style: const TextStyle(fontSize: 14),
-            ),
-            const SizedBox(height: 4),
-            Text('Fecha: ${formatDateTime(rating.createdAt)}'),
-          ],
-        ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          BdRatingControl(score: rating.score, starSize: 18),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            rating.hasComment
+                ? 'Comentario: ${rating.comment}'
+                : 'Sin comentario.',
+            style: AppTypography.body,
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Fecha: ${formatDateTime(rating.createdAt)}',
+            style: AppTypography.helper,
+          ),
+        ],
       ),
     );
   }

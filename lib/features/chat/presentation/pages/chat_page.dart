@@ -1,6 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_tokens.dart';
+import '../../../../app/theme/app_typography.dart';
 import '../../../../core/di/service_locator.dart';
+import '../../../../core/widgets/bd_buttons.dart';
+import '../../../../core/widgets/bd_feedback.dart';
+import '../../../../core/widgets/bd_navigation.dart';
 import '../../../auth/presentation/widgets/session_gate.dart';
 import '../../../users/domain/entities/identity_contract.dart';
 import '../../application/dtos/chat_dtos.dart';
@@ -133,7 +139,11 @@ class _ChatRoomState extends State<_ChatRoom> {
   Widget build(BuildContext context) {
     final myId = widget.requester.id;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.arguments.title)),
+      backgroundColor: AppColors.background,
+      appBar: BdTopBar(
+        eyebrow: 'CHAT-02 · CONVERSACIÓN',
+        title: widget.arguments.title,
+      ),
       body: _error != null
           ? _ChatStatus(
               icon: Icons.error_outline,
@@ -173,7 +183,12 @@ class _ChatRoomState extends State<_ChatRoom> {
                       }
                       return ListView.builder(
                         reverse: true,
-                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpacing.lg,
+                          AppSpacing.lg,
+                          AppSpacing.lg,
+                          AppSpacing.xl,
+                        ),
                         itemCount: messages.length,
                         itemBuilder: (context, index) {
                           final message = messages[messages.length - 1 - index];
@@ -201,27 +216,45 @@ class _Bubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     return Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        margin: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md + 2,
+          vertical: AppSpacing.sm + 2,
+        ),
         constraints: BoxConstraints(
           maxWidth: MediaQuery.sizeOf(context).width * 0.75,
         ),
         decoration: BoxDecoration(
-          color: mine ? scheme.primaryContainer : scheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(16),
+          color: mine ? AppColors.primary : AppColors.surface,
+          borderRadius: BorderRadius.only(
+            topLeft: const Radius.circular(AppRadius.card),
+            topRight: const Radius.circular(AppRadius.card),
+            bottomLeft: Radius.circular(mine ? AppRadius.card : 4),
+            bottomRight: Radius.circular(mine ? 4 : AppRadius.card),
+          ),
+          border: mine ? null : Border.all(color: AppColors.border),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Text(message.text),
+            Text(
+              message.text,
+              style: AppTypography.body.copyWith(
+                color: mine ? AppColors.onPrimary : AppColors.textPrimary,
+              ),
+            ),
             const SizedBox(height: 2),
             Text(
               _time(message.sentAt),
-              style: Theme.of(context).textTheme.labelSmall,
+              style: AppTypography.helper.copyWith(
+                fontSize: 10,
+                color: mine
+                    ? AppColors.onPrimary.withValues(alpha: 0.8)
+                    : AppColors.textSecondary,
+              ),
             ),
           ],
         ),
@@ -245,10 +278,18 @@ class _Composer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SafeArea(
-    child: ColoredBox(
-      color: Theme.of(context).colorScheme.surface,
+    child: DecoratedBox(
+      decoration: const BoxDecoration(
+        color: AppColors.surface,
+        border: Border(top: BorderSide(color: AppColors.border)),
+      ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpacing.md,
+          AppSpacing.sm,
+          AppSpacing.md,
+          AppSpacing.md,
+        ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
@@ -265,36 +306,41 @@ class _Composer extends StatelessWidget {
                   hintText: hintText,
                   counterText: '',
                   filled: true,
-                  fillColor: Theme.of(context).colorScheme.surfaceContainerLow,
+                  fillColor: AppColors.surfaceMuted,
                   contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 13,
+                    horizontal: AppSpacing.lg,
+                    vertical: AppSpacing.md,
                   ),
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(26),
+                    borderRadius: AppRadius.pillBorder,
                     borderSide: BorderSide.none,
                   ),
                   enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(26),
+                    borderRadius: AppRadius.pillBorder,
                     borderSide: BorderSide.none,
                   ),
                   focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(26),
-                    borderSide: BorderSide(
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
+                    borderRadius: AppRadius.pillBorder,
+                    borderSide: const BorderSide(color: AppColors.primary),
                   ),
                 ),
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: AppSpacing.sm),
             IconButton.filled(
+              style: IconButton.styleFrom(
+                backgroundColor: AppColors.primary,
+                foregroundColor: AppColors.onPrimary,
+              ),
               onPressed: sending ? null : onSend,
               icon: sending
                   ? const SizedBox(
                       width: 18,
                       height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: AppColors.onPrimary,
+                      ),
                     )
                   : const Icon(Icons.send),
               tooltip: sending ? 'Enviando mensaje' : 'Enviar',
@@ -379,34 +425,21 @@ class _ChatConversationRoomState extends State<_ChatConversationRoom> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     final messages = _controller.messages;
     final notification = _controller.latestNotification;
 
     return Scaffold(
-      backgroundColor: colorScheme.surfaceContainerLowest,
-      appBar: AppBar(
-        backgroundColor: colorScheme.primary,
-        foregroundColor: colorScheme.onPrimary,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              widget.conversation.counterpartName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-            Text(
-              widget.conversation.role.label,
-              style: const TextStyle(fontSize: 11),
-            ),
-          ],
-        ),
-        actions: [
+      backgroundColor: AppColors.background,
+      appBar: BdTopBar(
+        eyebrow: widget.conversation.role.label,
+        title: widget.conversation.counterpartName,
+        extraActions: [
           IconButton(
             tooltip: 'Simular mensaje entrante',
-            icon: const Icon(Icons.mark_unread_chat_alt_outlined),
+            icon: const Icon(
+              Icons.mark_unread_chat_alt_outlined,
+              size: AppSizes.iconMd,
+            ),
             onPressed: _controller.simulateIncomingMessage,
           ),
         ],
@@ -416,39 +449,42 @@ class _ChatConversationRoomState extends State<_ChatConversationRoom> {
           if (widget.conversation.contextLabel.trim().isNotEmpty)
             Container(
               width: double.infinity,
-              color: colorScheme.primaryContainer.withAlpha(80),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              decoration: const BoxDecoration(
+                color: AppColors.primarySoft,
+                border: Border(
+                  bottom: BorderSide(color: AppColors.primaryBorder),
+                ),
+              ),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.lg,
+                vertical: AppSpacing.sm,
+              ),
               child: Text(
                 widget.conversation.contextLabel,
-                style: TextStyle(
-                  fontSize: 11,
-                  color: colorScheme.onSurfaceVariant,
+                style: AppTypography.helper.copyWith(
+                  color: AppColors.primary,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ),
           if (notification != null)
-            MaterialBanner(
-              backgroundColor: colorScheme.tertiaryContainer,
-              content: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    notification.title,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  Text(notification.body, style: const TextStyle(fontSize: 12)),
-                ],
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.sm,
+                AppSpacing.lg,
+                0,
               ),
-              leading: Icon(
-                Icons.notifications_active_outlined,
-                color: colorScheme.onTertiaryContainer,
-              ),
-              actions: [
-                TextButton(
+              child: BdFeedbackBanner(
+                tone: BdFeedbackTone.warning,
+                icon: Icons.notifications_active_outlined,
+                title: notification.title,
+                message: notification.body,
+                action: TextButton(
                   onPressed: _controller.dismissNotification,
                   child: const Text('Entendido'),
                 ),
-              ],
+              ),
             ),
           Expanded(
             child: messages.isEmpty
@@ -462,7 +498,12 @@ class _ChatConversationRoomState extends State<_ChatConversationRoom> {
                 : ListView.builder(
                     controller: _scrollController,
                     reverse: true,
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.lg,
+                      AppSpacing.lg,
+                      AppSpacing.lg,
+                      AppSpacing.xl,
+                    ),
                     itemCount: messages.length,
                     itemBuilder: (context, index) {
                       final message = messages[messages.length - 1 - index];
@@ -507,42 +548,48 @@ class _ChatStatus extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    if (loading) {
+      return Center(
+        child: Padding(
+          padding: AppSpacing.screenPadding,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const CircularProgressIndicator(color: AppColors.primary),
+              const SizedBox(height: AppSpacing.md),
+              Text(title, style: AppTypography.subtitle),
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: AppTypography.helper,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(28),
+      child: SingleChildScrollView(
+        padding: AppSpacing.screenPadding,
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 360),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (loading)
-                CircularProgressIndicator(color: colors.primary, strokeWidth: 3)
-              else
-                Icon(
-                  icon ?? Icons.chat_bubble_outline,
-                  size: 42,
-                  color: colors.primary,
-                ),
-              const SizedBox(height: 16),
-              Text(
-                title,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                message,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: colors.onSurfaceVariant),
+              BdEmptyState(
+                icon: icon ?? Icons.chat_bubble_outline,
+                title: title,
+                message: message,
               ),
               if (actionLabel != null && onAction != null) ...[
-                const SizedBox(height: 16),
-                OutlinedButton.icon(
+                const SizedBox(height: AppSpacing.md),
+                BdSecondaryButton(
                   onPressed: onAction,
-                  icon: const Icon(Icons.refresh),
-                  label: Text(actionLabel!),
+                  icon: Icons.refresh,
+                  label: actionLabel!,
+                  fullWidth: false,
                 ),
               ],
             ],
@@ -560,30 +607,14 @@ class _ChatErrorNotice extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: colors.errorContainer,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Row(
-            children: [
-              Icon(Icons.error_outline, color: colors.onErrorContainer),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  message,
-                  style: TextStyle(color: colors.onErrorContainer),
-                ),
-              ),
-            ],
-          ),
-        ),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.sm,
+        AppSpacing.lg,
+        0,
       ),
+      child: BdFeedbackBanner(tone: BdFeedbackTone.error, message: message),
     );
   }
 }
@@ -596,7 +627,6 @@ class _MessageBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     final time =
         '${message.sentAt.hour.toString().padLeft(2, '0')}:'
         '${message.sentAt.minute.toString().padLeft(2, '0')}';
@@ -605,18 +635,20 @@ class _MessageBubble extends StatelessWidget {
       alignment: isMine ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
         constraints: const BoxConstraints(maxWidth: 320),
-        margin: const EdgeInsets.symmetric(vertical: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        margin: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpacing.md + 2,
+          vertical: AppSpacing.sm + 2,
+        ),
         decoration: BoxDecoration(
-          color: isMine
-              ? colorScheme.primary
-              : colorScheme.surfaceContainerHigh,
+          color: isMine ? AppColors.primary : AppColors.surface,
           borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(14),
-            topRight: const Radius.circular(14),
-            bottomLeft: Radius.circular(isMine ? 14 : 2),
-            bottomRight: Radius.circular(isMine ? 2 : 14),
+            topLeft: const Radius.circular(AppRadius.card),
+            topRight: const Radius.circular(AppRadius.card),
+            bottomLeft: Radius.circular(isMine ? AppRadius.card : 4),
+            bottomRight: Radius.circular(isMine ? 4 : AppRadius.card),
           ),
+          border: isMine ? null : Border.all(color: AppColors.border),
         ),
         child: Column(
           crossAxisAlignment: isMine
@@ -626,27 +658,25 @@ class _MessageBubble extends StatelessWidget {
             if (!isMine && message.senderName.isNotEmpty)
               Text(
                 message.senderName,
-                style: TextStyle(
+                style: AppTypography.label.copyWith(
                   fontSize: 10,
-                  fontWeight: FontWeight.bold,
-                  color: colorScheme.primary,
+                  color: AppColors.primary,
                 ),
               ),
             Text(
               message.text,
-              style: TextStyle(
-                fontSize: 14,
-                color: isMine ? colorScheme.onPrimary : colorScheme.onSurface,
+              style: AppTypography.body.copyWith(
+                color: isMine ? AppColors.onPrimary : AppColors.textPrimary,
               ),
             ),
             const SizedBox(height: 2),
             Text(
               time,
-              style: TextStyle(
-                fontSize: 9,
+              style: AppTypography.helper.copyWith(
+                fontSize: 10,
                 color: isMine
-                    ? colorScheme.onPrimary.withAlpha(180)
-                    : colorScheme.onSurfaceVariant,
+                    ? AppColors.onPrimary.withValues(alpha: 0.8)
+                    : AppColors.textSecondary,
               ),
             ),
           ],

@@ -1,18 +1,42 @@
 import 'package:flutter/material.dart';
 
+import '../../../../app/router/app_router.dart';
+import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_tokens.dart';
+import '../../../../app/theme/app_typography.dart';
 import '../../../../core/di/service_locator.dart';
+import '../../../../core/widgets/bd_avatar.dart';
+import '../../../../core/widgets/bd_buttons.dart';
+import '../../../../core/widgets/bd_cards.dart';
+import '../../../../core/widgets/bd_feedback.dart';
+import '../../../../core/widgets/bd_navigation.dart';
+import '../../../../core/widgets/bd_status_badge.dart';
 import '../../../chat/presentation/routes/chat_routes.dart';
 import '../../../chat/presentation/widgets/chat_inbox_button.dart';
+import '../../../delivery/presentation/pages/delivery_driver_ratings_page.dart';
+import '../../../delivery/presentation/routes/delivery_routes.dart';
+import '../../../location/domain/entities/delivery_destination.dart';
+import '../../../location/presentation/routes/location_routes.dart';
+import '../../../notifications/presentation/routes/notifications_routes.dart';
 import '../../../users/domain/entities/app_user.dart';
+import '../../../users/domain/entities/identity_contract.dart';
 import '../state/auth_controller.dart';
+import '../widgets/role_bottom_bar.dart';
 import 'edit_profile_page.dart';
 import 'home_page.dart';
 import 'login_page.dart';
 
-class ProfilePage extends StatelessWidget {
+class ProfilePage extends StatefulWidget {
   static const route = '/profile';
 
   const ProfilePage({super.key});
+
+  @override
+  State<ProfilePage> createState() => _ProfilePageState();
+}
+
+class _ProfilePageState extends State<ProfilePage> {
+  DeliveryDestination? _savedDestination;
 
   @override
   Widget build(BuildContext context) {
@@ -23,171 +47,297 @@ class ProfilePage extends StatelessWidget {
         final session = controller.session;
         if (session == null) {
           return Scaffold(
-            body: Center(
-              child: FilledButton.icon(
-                onPressed: () =>
-                    Navigator.pushReplacementNamed(context, LoginPage.route),
-                icon: const Icon(Icons.login),
-                label: const Text('Iniciar sesión'),
+            backgroundColor: AppColors.background,
+            appBar: const BdTopBar(
+              eyebrow: 'AUTH-04 · BEBIDAS DELIVERY',
+              title: 'Perfil',
+            ),
+            body: SafeArea(
+              child: Center(
+                child: Padding(
+                  padding: AppSpacing.screenPadding,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const BdEmptyState(
+                          icon: Icons.person_outline,
+                          title: 'Sin sesión activa',
+                          message: 'Inicia sesión para consultar o editar tu perfil.',
+                        ),
+                        const SizedBox(height: AppSpacing.md),
+                        BdPrimaryButton(
+                          label: 'Iniciar sesión',
+                          icon: Icons.login,
+                          onPressed: () => Navigator.pushReplacementNamed(
+                            context,
+                            LoginPage.route,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
           );
         }
 
         final user = session.user;
-        final colors = Theme.of(context).colorScheme;
         final name = user.name.trim();
 
         return Scaffold(
-          appBar: AppBar(
-            title: const Text('Mi perfil'),
-            actions: [
+          backgroundColor: AppColors.background,
+          appBar: BdTopBar(
+            eyebrow: 'AUTH-04 · BEBIDAS DELIVERY',
+            title: 'Perfil',
+            onNotificationsTap: () => NotificationsRoutes.open(context),
+            extraActions: [
               const ChatInboxButton(),
               IconButton(
                 onPressed: () => _logout(context, controller),
-                icon: const Icon(Icons.logout),
+                icon: const Icon(Icons.logout, size: AppSizes.iconMd),
                 tooltip: 'Cerrar sesión',
               ),
             ],
           ),
-          body: Center(
+          bottomNavigationBar: RoleBottomBar(
+            session: session,
+            currentTab: RoleNavTab.profile,
+          ),
+          body: SafeArea(
             child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 620),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(28),
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            colors.primary,
-                            Color.lerp(colors.primary, colors.tertiary, 0.55)!,
+              padding: AppSpacing.screenPadding,
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 560),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      BdCard(
+                        child: Row(
+                          children: [
+                            BdAvatar(
+                              name: name.isEmpty ? user.email : name,
+                              size: AppSizes.avatarLg,
+                            ),
+                            const SizedBox(width: AppSpacing.lg),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    name.isEmpty ? 'Mi cuenta' : name,
+                                    style: AppTypography.title,
+                                  ),
+                                  const SizedBox(height: AppSpacing.xs),
+                                  BdStatusBadge(
+                                    label: _roleLabel(user.role),
+                                    tone: BdStatusTone.accepted,
+                                    icon: _roleIcon(user.role),
+                                    compact: true,
+                                  ),
+                                ],
+                              ),
+                            ),
                           ],
                         ),
-                        borderRadius: BorderRadius.circular(26),
                       ),
-                      child: Column(
-                        children: [
-                          CircleAvatar(
-                            radius: 42,
-                            backgroundColor: colors.onPrimary.withValues(
-                              alpha: 0.16,
+                      const SizedBox(height: AppSpacing.md),
+                      BdCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Datos personales',
+                              style: AppTypography.subtitle,
                             ),
-                            foregroundColor: colors.onPrimary,
-                            child: Text(
-                              name.isEmpty ? '?' : name[0].toUpperCase(),
-                              style: Theme.of(context).textTheme.headlineMedium
-                                  ?.copyWith(fontWeight: FontWeight.bold),
+                            const SizedBox(height: AppSpacing.md),
+                            _ProfileInfoRow(
+                              icon: Icons.email_outlined,
+                              label: 'Correo electrónico',
+                              value: user.email,
                             ),
-                          ),
-                          const SizedBox(height: 16),
-                          Text(
-                            name.isEmpty ? 'Mi cuenta' : name,
-                            style: Theme.of(context).textTheme.headlineSmall
-                                ?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                  color: colors.onPrimary,
-                                ),
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            user.email,
-                            style: Theme.of(context).textTheme.bodyLarge
-                                ?.copyWith(
-                                  color: colors.onPrimary.withValues(
-                                    alpha: 0.85,
-                                  ),
-                                ),
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 14),
-                          Chip(
-                            avatar: Icon(
-                              _roleIcon(user.role),
-                              size: 18,
-                              color: colors.onSecondaryContainer,
+                            const Divider(height: AppSpacing.xl),
+                            _ProfileInfoRow(
+                              icon: Icons.phone_outlined,
+                              label: 'Teléfono',
+                              value: user.phoneNumber ?? 'No agregado todavía',
                             ),
-                            label: Text(_roleLabel(user.role)),
-                            backgroundColor: colors.secondaryContainer,
-                            side: BorderSide.none,
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    Card(
-                      margin: EdgeInsets.zero,
-                      child: Column(
-                        children: [
-                          ListTile(
-                            leading: CircleAvatar(
-                              backgroundColor: colors.secondaryContainer,
-                              foregroundColor: colors.onSecondaryContainer,
-                              child: const Icon(Icons.email_outlined),
-                            ),
-                            title: const Text('Correo electrónico'),
-                            subtitle: Text(user.email),
-                          ),
-                          const Divider(height: 1, indent: 72),
-                          ListTile(
-                            leading: CircleAvatar(
-                              backgroundColor: colors.secondaryContainer,
-                              foregroundColor: colors.onSecondaryContainer,
-                              child: const Icon(Icons.phone_outlined),
-                            ),
-                            title: const Text('Teléfono'),
-                            subtitle: Text(
-                              user.phoneNumber ?? 'No agregado todavía',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    FilledButton.icon(
-                      onPressed: () => _editProfile(context),
-                      icon: const Icon(Icons.edit_outlined),
-                      label: const Text('Editar perfil'),
-                    ),
-                    const SizedBox(height: 10),
-                    OutlinedButton.icon(
-                      onPressed: () => Navigator.pushNamed(
-                        context,
-                        ChatRoutes.conversations,
-                      ),
-                      icon: const Icon(Icons.chat_bubble_outline),
-                      label: const Text('Ver mis mensajes'),
-                    ),
-                    const SizedBox(height: 10),
-                    OutlinedButton.icon(
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute<void>(
-                          builder: (_) => HomePage(session: session),
+                          ],
                         ),
                       ),
-                      icon: const Icon(Icons.dashboard_outlined),
-                      label: const Text('Ir a mi panel'),
-                    ),
-                    const SizedBox(height: 10),
-                    TextButton.icon(
-                      onPressed: () => _logout(context, controller),
-                      icon: const Icon(Icons.logout),
-                      label: const Text('Cerrar sesión'),
-                    ),
-                  ],
+                      const SizedBox(height: AppSpacing.md),
+                      BdPrimaryButton(
+                        label: 'Editar perfil',
+                        icon: Icons.edit_outlined,
+                        onPressed: () => _editProfile(context),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      BdCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Dirección guardada',
+                              style: AppTypography.subtitle,
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  width: 36,
+                                  height: 36,
+                                  decoration: BoxDecoration(
+                                    color: AppColors.primarySoft,
+                                    borderRadius: AppRadius.fieldBorder,
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: const Icon(
+                                    Icons.location_on_outlined,
+                                    size: AppSizes.iconSm,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.md),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        _savedDestination != null
+                                            ? _savedDestination!.address
+                                            : 'Sin dirección guardada todavía',
+                                        style: AppTypography.bodySemibold,
+                                      ),
+                                      const SizedBox(height: AppSpacing.xs),
+                                      Text(
+                                        _savedDestination?.reference
+                                                    .trim()
+                                                    .isNotEmpty ==
+                                                true
+                                            ? _savedDestination!.reference
+                                            : 'Selecciona tu dirección de entrega '
+                                                  'cuando realices un pedido.',
+                                        style: AppTypography.helper,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            BdSecondaryButton(
+                              label: 'Editar dirección guardada',
+                              icon: Icons.edit_location_alt_outlined,
+                              onPressed: () => _pickSavedAddress(context),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      BdSecondaryButton(
+                        label: 'Ir a mi panel',
+                        icon: Icons.dashboard_outlined,
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute<void>(
+                            builder: (_) => HomePage(session: session),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.sm),
+                      BdSecondaryButton(
+                        label: 'Ver mis mensajes',
+                        icon: Icons.chat_bubble_outline,
+                        onPressed: () => _openMessages(context),
+                      ),
+                      if (user.isDriver) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        BdSecondaryButton(
+                          label: 'Ver mis calificaciones',
+                          icon: Icons.star_outline,
+                          onPressed: () => _openDriverRatings(context, user),
+                        ),
+                      ],
+                      const SizedBox(height: AppSpacing.sm),
+                      BdSecondaryButton(
+                        label: 'Cerrar sesión',
+                        icon: Icons.logout,
+                        foregroundColor: AppColors.error,
+                        onPressed: () => _logout(context, controller),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                      Text(
+                        'Los cambios requieren confirmación. La cuenta no cambia '
+                        'de rol desde este perfil.',
+                        style: AppTypography.helper,
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
         );
       },
+    );
+  }
+
+  Future<void> _pickSavedAddress(BuildContext context) async {
+    if (!AppRouter.routes.containsKey(LocationRoutes.seleccionarDestino)) {
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text(
+              'El selector de dirección está disponible en la app completa.',
+            ),
+          ),
+        );
+      return;
+    }
+
+    final result = await Navigator.pushNamed<DeliveryDestination?>(
+      context,
+      LocationRoutes.seleccionarDestino,
+      arguments: {'initialDestination': _savedDestination},
+    );
+    if (result != null && mounted) {
+      setState(() => _savedDestination = result);
+    }
+  }
+
+  void _openMessages(BuildContext context) {
+    if (AppRouter.routes.containsKey(ChatRoutes.conversations)) {
+      Navigator.pushNamed(context, ChatRoutes.conversations);
+      return;
+    }
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          content: Text('Los mensajes están disponibles en la app completa.'),
+        ),
+      );
+  }
+
+  void _openDriverRatings(BuildContext context, AppUser user) {
+    if (AppRouter.routes.containsKey(DeliveryRoutes.driverRatings)) {
+      Navigator.pushNamed(context, DeliveryRoutes.driverRatings);
+      return;
+    }
+    Navigator.push(
+      context,
+      MaterialPageRoute<void>(
+        builder: (_) => DeliveryDriverRatingsPage(
+          identity: IdentityContract.fromUser(user),
+        ),
+      ),
     );
   }
 
@@ -214,6 +364,47 @@ class ProfilePage extends StatelessWidget {
   }
 }
 
+class _ProfileInfoRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+
+  const _ProfileInfoRow({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: AppColors.primarySoft,
+            borderRadius: AppRadius.fieldBorder,
+          ),
+          alignment: Alignment.center,
+          child: Icon(icon, size: AppSizes.iconSm, color: AppColors.primary),
+        ),
+        const SizedBox(width: AppSpacing.md),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: AppTypography.helper),
+              const SizedBox(height: 2),
+              Text(value, style: AppTypography.bodySemibold),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 String _roleLabel(UserRole role) => switch (role) {
   UserRole.client => 'Cliente',
   UserRole.store => 'Comercio',
@@ -224,6 +415,6 @@ String _roleLabel(UserRole role) => switch (role) {
 IconData _roleIcon(UserRole role) => switch (role) {
   UserRole.client => Icons.person_outline,
   UserRole.store => Icons.storefront_outlined,
-  UserRole.driver => Icons.delivery_dining,
+  UserRole.driver => Icons.delivery_dining_outlined,
   UserRole.eventProvider => Icons.celebration_outlined,
 };

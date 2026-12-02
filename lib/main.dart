@@ -17,6 +17,7 @@ import 'features/event_services/di/event_services_di.dart';
 import 'features/event_services/presentation/routes/event_services_routes.dart';
 import 'features/location/di/location_di.dart';
 import 'features/location/presentation/routes/location_routes.dart';
+import 'features/notifications/presentation/routes/notifications_routes.dart';
 import 'features/orders/di/orders_di.dart';
 import 'features/orders/presentation/routes/orders_routes.dart';
 import 'features/pricing/di/pricing_di.dart';
@@ -37,6 +38,7 @@ void main() async {
     OrdersRoutes(),
     DeliveryOffersRoutes(),
     DeliveryRoutes(),
+    NotificationsRoutes(),
   ]);
 
   // Register modular dependency injection modules

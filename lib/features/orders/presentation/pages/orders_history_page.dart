@@ -1,7 +1,15 @@
 import 'package:flutter/material.dart';
 
+import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_tokens.dart';
+import '../../../../app/theme/app_typography.dart';
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/result/result.dart';
+import '../../../../core/widgets/bd_buttons.dart';
+import '../../../../core/widgets/bd_cards.dart';
+import '../../../../core/widgets/bd_feedback.dart';
+import '../../../../core/widgets/bd_navigation.dart';
+import '../../../../core/widgets/bd_status_badge.dart';
 import '../../../auth/domain/entities/user_session.dart';
 import '../../application/use_cases/cancel_order_use_case.dart';
 import '../../application/use_cases/get_customer_orders_use_case.dart';
@@ -9,11 +17,12 @@ import '../../application/use_cases/order_delivery_alternatives_use_case.dart';
 import '../../domain/entities/order.dart';
 import '../../domain/entities/order_delivery_method.dart';
 import '../../domain/entities/order_status.dart';
+import 'pedido_estado_page.dart';
 
 enum _NoDriversSelection { wait, increaseOffer, pickup, ownDelivery, cancel }
 
-/// Screen displaying the customer's initial order history, showing pending status
-/// and immutable frozen historical prices (RN08).
+/// Pantalla `CLIENT-08`: historial y detalle de pedidos del cliente con
+/// precios históricos congelados (RN08).
 class OrdersHistoryPage extends StatefulWidget {
   final UserSession session;
   final GetCustomerOrdersUseCase? getCustomerOrdersUseCase;
@@ -86,22 +95,13 @@ class _OrdersHistoryPageState extends State<OrdersHistoryPage> {
   }
 
   Future<void> _cancelOrder(Order order) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Cancelar pedido'),
-        content: Text('¿Deseas cancelar el pedido ${order.id}?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Volver'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Cancelar pedido'),
-          ),
-        ],
-      ),
+    final confirmed = await BdConfirmationDialog.show(
+      context,
+      title: 'Cancelar pedido',
+      message: '¿Deseas cancelar el pedido ${order.id}?',
+      confirmLabel: 'Cancelar pedido',
+      cancelLabel: 'Volver',
+      confirmTone: BdButtonTone.danger,
     );
     if (confirmed != true || !mounted) return;
 
@@ -133,26 +133,36 @@ class _OrdersHistoryPageState extends State<OrdersHistoryPage> {
       case Success(:final data):
         final selected = await showModalBottomSheet<_NoDriversSelection>(
           context: context,
+          showDragHandle: true,
+          backgroundColor: AppColors.surface,
           builder: (context) => SafeArea(
             child: ListView(
               shrinkWrap: true,
-              padding: const EdgeInsets.all(16),
+              padding: AppSpacing.screenPadding,
               children: [
                 Text(
                   'No hay repartidores disponibles',
-                  style: Theme.of(context).textTheme.titleLarge,
+                  style: AppTypography.title,
                 ),
-                const SizedBox(height: 8),
-                const Text(
+                const SizedBox(height: AppSpacing.xs),
+                Text(
                   'Puedes volver a intentar la búsqueda o elegir una alternativa disponible.',
+                  style: AppTypography.helper,
                 ),
+                const SizedBox(height: AppSpacing.sm),
                 ListTile(
-                  leading: const Icon(Icons.hourglass_top),
+                  leading: const Icon(
+                    Icons.hourglass_top,
+                    color: AppColors.primary,
+                  ),
                   title: const Text('Esperar más repartidores'),
                   onTap: () => Navigator.pop(context, _NoDriversSelection.wait),
                 ),
                 ListTile(
-                  leading: const Icon(Icons.price_change),
+                  leading: const Icon(
+                    Icons.price_change,
+                    color: AppColors.primary,
+                  ),
                   title: const Text('Aumentar tarifa ofrecida'),
                   onTap: () =>
                       Navigator.pop(context, _NoDriversSelection.increaseOffer),
@@ -161,8 +171,9 @@ class _OrdersHistoryPageState extends State<OrdersHistoryPage> {
                   ListTile(
                     leading: Icon(
                       method == OrderDeliveryMethod.pickup
-                          ? Icons.storefront
-                          : Icons.delivery_dining,
+                          ? Icons.storefront_outlined
+                          : Icons.delivery_dining_outlined,
+                      color: AppColors.primary,
                     ),
                     title: Text(_deliveryMethodLabel(method)),
                     onTap: () => Navigator.pop(
@@ -173,7 +184,10 @@ class _OrdersHistoryPageState extends State<OrdersHistoryPage> {
                     ),
                   ),
                 ListTile(
-                  leading: const Icon(Icons.cancel_outlined, color: Colors.red),
+                  leading: const Icon(
+                    Icons.cancel_outlined,
+                    color: AppColors.error,
+                  ),
                   title: const Text('Cancelar pedido'),
                   onTap: () =>
                       Navigator.pop(context, _NoDriversSelection.cancel),
@@ -238,340 +252,309 @@ class _OrdersHistoryPageState extends State<OrdersHistoryPage> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Historial de Pedidos'),
-        actions: [
+      backgroundColor: AppColors.background,
+      appBar: BdTopBar(
+        eyebrow: 'CLIENT-08 · BEBIDAS DELIVERY',
+        title: 'Historial de Pedidos',
+        extraActions: [
           IconButton(
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh, size: AppSizes.iconMd),
             tooltip: 'Actualizar',
             onPressed: _fetchOrders,
           ),
         ],
       ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(20.0),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(
-                      Icons.error_outline,
-                      size: 48,
-                      color: Colors.red,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(_error!, textAlign: TextAlign.center),
-                    const SizedBox(height: 12),
-                    FilledButton(
-                      onPressed: _fetchOrders,
-                      child: const Text('Reintentar'),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          : _orders.isEmpty
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24.0),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.receipt_long_outlined,
-                      size: 72,
-                      color: Colors.grey.shade400,
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      'Aún no tienes pedidos registrados',
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
+      body: SafeArea(
+        child: _isLoading
+            ? const Center(child: CircularProgressIndicator())
+            : _error != null
+            ? Center(
+                child: Padding(
+                  padding: AppSpacing.screenPadding,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 460),
+                    child: BdFeedbackBanner(
+                      title: 'Error al cargar pedidos',
+                      message: _error!,
+                      tone: BdFeedbackTone.error,
+                      action: BdSecondaryButton(
+                        label: 'Reintentar',
+                        fullWidth: false,
+                        onPressed: _fetchOrders,
                       ),
                     ),
-                    const SizedBox(height: 8),
-                    const Text(
-                      'Crea tu primer pedido desde el resumen para verlo reflejado en este historial.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.grey),
-                    ),
-                  ],
+                  ),
+                ),
+              )
+            : _orders.isEmpty
+            ? const BdEmptyState(
+                icon: Icons.receipt_long_outlined,
+                title: 'Aún no tienes pedidos registrados',
+                message: 'Crea tu primer pedido desde el resumen para verlo reflejado en este historial.',
+              )
+            : RefreshIndicator(
+                onRefresh: _fetchOrders,
+                child: ListView.builder(
+                  padding: AppSpacing.screenPadding,
+                  itemCount: _orders.length,
+                  itemBuilder: (context, index) {
+                    return Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 640),
+                        child: _buildOrderCard(_orders[index]),
+                      ),
+                    );
+                  },
                 ),
               ),
-            )
-          : ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: _orders.length,
-              itemBuilder: (context, index) {
-                final order = _orders[index];
-                return _buildOrderCard(order);
-              },
-            ),
+      ),
     );
   }
 
   Widget _buildOrderCard(Order order) {
-    final statusColor = _statusColor(order.status);
-    final statusIcon = _statusIcon(order.status);
-
-    return Card(
-      elevation: 2,
-      margin: const EdgeInsets.only(bottom: 16),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Order ID and Status
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    const Icon(Icons.receipt, size: 20, color: Colors.grey),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Pedido #${order.id}',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                      ),
-                    ),
-                  ],
-                ),
-                Chip(
-                  avatar: Icon(statusIcon, size: 14, color: Colors.white),
-                  label: Text(
-                    order.status.displayName,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                    ),
-                  ),
-                  backgroundColor: statusColor,
-                  visualDensity: VisualDensity.compact,
-                  padding: EdgeInsets.zero,
-                ),
-              ],
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'Fecha: ${_formatDate(order.createdAt)}',
-              style: const TextStyle(color: Colors.grey, fontSize: 12),
-            ),
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                const Icon(Icons.store, size: 16, color: Colors.grey),
-                const SizedBox(width: 6),
-                Text(
-                  'Comercio: ${order.storeId}',
-                  style: const TextStyle(fontSize: 13),
-                ),
-              ],
-            ),
-            Row(
-              children: [
-                const Icon(Icons.location_on, size: 16, color: Colors.grey),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'Entrega: ${order.deliveryAddress}',
-                    style: const TextStyle(fontSize: 13),
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-            Row(
-              children: [
-                const Icon(
-                  Icons.local_shipping_outlined,
-                  size: 16,
-                  color: Colors.grey,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  _deliveryMethodLabel(order.deliveryMethod),
-                  style: const TextStyle(fontSize: 13),
-                ),
-              ],
-            ),
-            Row(
-              children: [
-                const Icon(
-                  Icons.payments_outlined,
-                  size: 16,
-                  color: Colors.grey,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  'Pago: ${order.paymentMethod?.displayName ?? 'Efectivo'}',
-                  style: const TextStyle(fontSize: 13),
-                ),
-              ],
-            ),
-            if (order.rejectionReason != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(
-                  'Motivo del rechazo: ${order.rejectionReason}',
-                  style: const TextStyle(color: Colors.red),
-                ),
-              ),
-            const SizedBox(height: 8),
-            if (order.status == OrderStatus.noDriversAvailable) ...[
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                onPressed: () => _showDeliveryAlternatives(order),
-                icon: const Icon(Icons.alt_route),
-                label: const Text('Ver alternativas de entrega'),
-              ),
-            ],
-            const Text(
-              'Seguimiento',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
-            ...order.timeline.map(
-              (change) => Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Row(
-                  children: [
-                    const Icon(Icons.circle, size: 8, color: Colors.blueGrey),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text(change.status.displayName)),
-                    Text(
-                      _formatDate(change.changedAt),
-                      style: const TextStyle(fontSize: 11, color: Colors.grey),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            const Divider(height: 20),
-
-            // Order Items with Frozen Unit Prices
-            const Text(
-              'Artículos (Precios Históricos Congelados):',
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-            ),
-            const SizedBox(height: 6),
-            ...order.items.map(
-              (item) => Padding(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.grey.shade200,
-                        borderRadius: BorderRadius.circular(4),
-                      ),
-                      child: Text(
-                        '${item.quantity}x',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item.productName,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                          Text(
-                            'Precio congelado: \$${item.frozenUnitPrice.toStringAsFixed(2)} c/u'
-                            '${item.isReturnable ? ' (Retornable)' : ''}',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: Colors.blueGrey.shade700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Text(
-                      '\$${item.subtotal.toStringAsFixed(2)}',
-                      style: const TextStyle(fontWeight: FontWeight.bold),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
-            if (order.missingContainersFee > 0) ...[
-              const SizedBox(height: 6),
+    return BdCard(
+      margin: const EdgeInsets.only(bottom: AppSpacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text(
-                    'Cargo por envases faltantes:',
-                    style: TextStyle(color: Colors.deepOrange, fontSize: 13),
+                  const Icon(
+                    Icons.receipt_long_outlined,
+                    size: AppSizes.iconSm,
+                    color: AppColors.primary,
                   ),
-                  Text(
-                    '+\$${order.missingContainersFee.toStringAsFixed(2)}',
-                    style: const TextStyle(
-                      color: Colors.deepOrange,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
+                  const SizedBox(width: AppSpacing.sm),
+                  Flexible(
+                    child: Text(
+                      'Pedido #${order.id}',
+                      style: AppTypography.subtitle,
                     ),
                   ),
                 ],
               ),
+              BdStatusBadge(
+                label: order.status.displayName,
+                tone: _statusTone(order.status),
+                icon: _statusIcon(order.status),
+                compact: true,
+              ),
             ],
-
-            const Divider(height: 20),
-
-            // Total
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Fecha: ${_formatDate(order.createdAt)}',
+            style: AppTypography.helper,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          _OrderMetaRow(
+            icon: Icons.storefront_outlined,
+            text: 'Comercio: ${order.storeId}',
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          _OrderMetaRow(
+            icon: Icons.location_on_outlined,
+            text: 'Entrega: ${order.deliveryAddress}',
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          _OrderMetaRow(
+            icon: Icons.local_shipping_outlined,
+            text: _deliveryMethodLabel(order.deliveryMethod),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          _OrderMetaRow(
+            icon: Icons.payments_outlined,
+            text: 'Pago: ${order.paymentMethod?.displayName ?? 'Efectivo'}',
+          ),
+          if (order.rejectionReason != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            BdFeedbackBanner(
+              message: 'Motivo del rechazo: ${order.rejectionReason}',
+              tone: BdFeedbackTone.error,
+            ),
+          ],
+          if (order.status == OrderStatus.noDriversAvailable) ...[
+            const SizedBox(height: AppSpacing.md),
+            BdSecondaryButton(
+              onPressed: () => _showDeliveryAlternatives(order),
+              icon: Icons.alt_route,
+              label: 'Ver alternativas de entrega',
+            ),
+          ],
+          if (order.timeline.isNotEmpty) ...[
+            const SizedBox(height: AppSpacing.md),
+            Text('Seguimiento', style: AppTypography.bodySemibold),
+            const SizedBox(height: AppSpacing.xs),
+            for (final change in order.timeline)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.xs),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Padding(
+                      padding: EdgeInsets.only(top: 6),
+                      child: Icon(
+                        Icons.circle,
+                        size: 8,
+                        color: AppColors.primary,
+                      ),
+                    ),
+                    const SizedBox(width: AppSpacing.sm),
+                    Expanded(
+                      child: Wrap(
+                        spacing: AppSpacing.sm,
+                        runSpacing: 2,
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            change.status.displayName,
+                            style: AppTypography.body,
+                          ),
+                          Text(
+                            _formatDate(change.changedAt),
+                            style: AppTypography.helper,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+          const Divider(height: AppSpacing.xl),
+          Text(
+            'Artículos (Precios Históricos Congelados):',
+            style: AppTypography.bodySemibold,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          for (final item in order.items)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpacing.sm,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.primarySoft,
+                      borderRadius: AppRadius.badgeBorder,
+                    ),
+                    child: Text(
+                      '${item.quantity}x',
+                      style: AppTypography.label.copyWith(
+                        color: AppColors.primary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(item.productName, style: AppTypography.bodyMedium),
+                        Text(
+                          'Precio congelado: \$${item.frozenUnitPrice.toStringAsFixed(2)} c/u'
+                          '${item.isReturnable ? ' (Retornable)' : ''}',
+                          style: AppTypography.helper,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Text(
+                    '\$${item.subtotal.toStringAsFixed(2)}',
+                    style: AppTypography.bodySemibold,
+                  ),
+                ],
+              ),
+            ),
+          if (order.missingContainersFee > 0) ...[
+            const SizedBox(height: AppSpacing.sm),
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'Total Inalterable:',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
+                Expanded(
+                  child: Text(
+                    'Cargo por envases faltantes:',
+                    style: AppTypography.label.copyWith(
+                      color: AppColors.accent,
+                    ),
+                  ),
                 ),
                 Text(
-                  '\$${order.total.toStringAsFixed(2)}',
-                  style: const TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 18,
-                    color: Colors.blueAccent,
-                  ),
+                  '+\$${order.missingContainersFee.toStringAsFixed(2)}',
+                  style: AppTypography.label.copyWith(color: AppColors.accent),
                 ),
               ],
             ),
-            if (order.canCancel) ...[
-              const SizedBox(height: 10),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: () => _cancelOrder(order),
-                  icon: const Icon(Icons.cancel_outlined),
-                  label: const Text('Cancelar pedido'),
+          ],
+          const Divider(height: AppSpacing.xl),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Total Inalterable:',
+                  style: AppTypography.subtitle,
                 ),
               ),
+              Text(
+                '\$${order.total.toStringAsFixed(2)}',
+                style: AppTypography.price.copyWith(fontSize: 18),
+              ),
             ],
-          ],
-        ),
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Precios conservados del pedido en USD. Cambios en el catálogo no modifican estos importes.',
+            style: AppTypography.helper,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              BdSecondaryButton(
+                label: 'Ver seguimiento',
+                icon: Icons.timeline_outlined,
+                fullWidth: false,
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => PedidoEstadoPage(orderId: order.id),
+                    ),
+                  );
+                },
+              ),
+              if (order.canCancel)
+                TextButton.icon(
+                  onPressed: () => _cancelOrder(order),
+                  icon: const Icon(
+                    Icons.cancel_outlined,
+                    size: AppSizes.iconSm,
+                    color: AppColors.error,
+                  ),
+                  label: Text(
+                    'Cancelar pedido',
+                    style: AppTypography.bodySemibold.copyWith(
+                      color: AppColors.error,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -582,20 +565,20 @@ class _OrdersHistoryPageState extends State<OrdersHistoryPage> {
     OrderDeliveryMethod.externalDelivery => 'Repartidor externo',
   };
 
-  Color _statusColor(OrderStatus status) => switch (status) {
-    OrderStatus.created => Colors.orange.shade800,
-    OrderStatus.confirmed => Colors.teal.shade700,
-    OrderStatus.rejected => Colors.red.shade700,
-    OrderStatus.preparing => Colors.amber.shade800,
-    OrderStatus.readyForPickup => Colors.green.shade700,
-    OrderStatus.pickedUp => Colors.teal.shade800,
-    OrderStatus.readyForDelivery => Colors.teal.shade700,
-    OrderStatus.lookingForDriver => Colors.purple.shade700,
-    OrderStatus.noDriversAvailable => Colors.deepOrange.shade700,
-    OrderStatus.driverAssigned => Colors.indigo.shade700,
-    OrderStatus.inDelivery => Colors.blue.shade700,
-    OrderStatus.delivered => Colors.green.shade700,
-    OrderStatus.cancelled => Colors.grey.shade700,
+  BdStatusTone _statusTone(OrderStatus status) => switch (status) {
+    OrderStatus.created ||
+    OrderStatus.preparing ||
+    OrderStatus.lookingForDriver ||
+    OrderStatus.noDriversAvailable => BdStatusTone.pending,
+    OrderStatus.confirmed ||
+    OrderStatus.pickedUp ||
+    OrderStatus.readyForDelivery => BdStatusTone.accepted,
+    OrderStatus.driverAssigned ||
+    OrderStatus.inDelivery => BdStatusTone.inTransit,
+    OrderStatus.readyForPickup ||
+    OrderStatus.delivered => BdStatusTone.delivered,
+    OrderStatus.rejected => BdStatusTone.rejected,
+    OrderStatus.cancelled => BdStatusTone.canceled,
   };
 
   IconData _statusIcon(OrderStatus status) => switch (status) {
@@ -617,5 +600,24 @@ class _OrdersHistoryPageState extends State<OrdersHistoryPage> {
   String _formatDate(DateTime dt) {
     return '${dt.day.toString().padLeft(2, '0')}/${dt.month.toString().padLeft(2, '0')}/${dt.year} '
         '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
+  }
+}
+
+class _OrderMetaRow extends StatelessWidget {
+  final IconData icon;
+  final String text;
+
+  const _OrderMetaRow({required this.icon, required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, size: 16, color: AppColors.textSecondary),
+        const SizedBox(width: AppSpacing.sm),
+        Expanded(child: Text(text, style: AppTypography.body)),
+      ],
+    );
   }
 }

@@ -1,272 +1,180 @@
 import 'package:flutter/material.dart';
 
+import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_tokens.dart';
+import '../../../../app/theme/app_typography.dart';
 import '../../../../core/di/service_locator.dart';
-import '../../../chat/presentation/widgets/chat_inbox_button.dart';
-import '../../../auth/presentation/state/current_identity.dart';
 import '../../../../core/errors/failures.dart';
-import '../../../pricing/domain/entities/price_rule.dart';
+import '../../../../core/widgets/bd_buttons.dart';
+import '../../../../core/widgets/bd_cards.dart';
+import '../../../../core/widgets/bd_feedback.dart';
+import '../../../../core/widgets/bd_navigation.dart';
+import '../../../../core/widgets/bd_status_badge.dart';
+import '../../../../core/widgets/bd_text_field.dart';
+import '../../../auth/domain/entities/user_session.dart';
+import '../../../auth/presentation/state/auth_controller.dart';
+import '../../../auth/presentation/widgets/role_bottom_bar.dart';
+import '../../../chat/presentation/widgets/chat_inbox_button.dart';
 import '../../../products/application/use_cases/save_product_use_case.dart';
 import '../../../products/application/use_cases/update_product_availability_use_case.dart';
 import '../../../products/domain/entities/product.dart';
 import '../../../products/domain/repositories/product_repository.dart';
-import '../../../returnable_containers/domain/entities/returnable_container.dart';
 import '../../application/use_cases/save_store_use_case.dart';
 import '../../application/use_cases/update_store_status_use_case.dart';
 import '../../domain/entities/store.dart';
 import '../../domain/repositories/store_repository.dart';
 import '../routes/stores_routes.dart';
+import 'product_editor_page.dart';
+import 'store_config_page.dart';
 
+enum _CatalogFilter { all, active, outOfStock }
+
+/// Gestión del catálogo de productos del comercio (`STORE-02`).
 class StoreManagementPage extends StatefulWidget {
-  const StoreManagementPage({super.key});
+  final UserSession? session;
+  final StoreRepository? storeRepository;
+  final ProductRepository? productRepository;
+  final SaveStoreUseCase? saveStoreUseCase;
+  final UpdateStoreStatusUseCase? updateStoreStatusUseCase;
+  final SaveProductUseCase? saveProductUseCase;
+  final UpdateProductAvailabilityUseCase? updateProductAvailabilityUseCase;
+
+  const StoreManagementPage({
+    super.key,
+    this.session,
+    this.storeRepository,
+    this.productRepository,
+    this.saveStoreUseCase,
+    this.updateStoreStatusUseCase,
+    this.saveProductUseCase,
+    this.updateProductAvailabilityUseCase,
+  });
 
   @override
   State<StoreManagementPage> createState() => _StoreManagementPageState();
 }
 
 class _StoreManagementPageState extends State<StoreManagementPage> {
-  final _storeNameController = TextEditingController();
-  final _storeAddressController = TextEditingController();
-  final _storePhoneController = TextEditingController();
-  final _storeDescriptionController = TextEditingController();
-  final _storeImageController = TextEditingController();
-  final _productNameController = TextEditingController();
-  final _productPriceController = TextEditingController();
-  final _productImageController = TextEditingController();
-  final _tierQuantityController = TextEditingController();
-  final _tierPriceController = TextEditingController();
-  final _depositController = TextEditingController();
-  final Map<String, TextEditingController> _openingHourControllers = {
-    for (final day in _weekdays) day: TextEditingController(),
-  };
-  final _storeRepository = sl.get<StoreRepository>();
-  final _productRepository = sl.get<ProductRepository>();
-  late final SaveStoreUseCase _saveStore;
-  late final UpdateStoreStatusUseCase _updateStoreStatus;
-  late final SaveProductUseCase _saveProduct;
-  late final UpdateProductAvailabilityUseCase _updateProductAvailability;
-  List<Store> _stores = [];
-  List<Product> _products = [];
+  final _searchController = TextEditingController();
+
+  List<Store> _stores = const [];
+  List<Product> _products = const [];
   Store? _selectedStore;
-  bool _isOpen = true;
-  bool _hasOwnDelivery = false;
-  bool _allowsExternalDelivery = true;
-  bool _allowsPickup = true;
+  _CatalogFilter _filter = _CatalogFilter.all;
+  bool _loading = true;
+  bool _togglingStore = false;
 
-  static const _weekdays = <String>[
-    'monday',
-    'tuesday',
-    'wednesday',
-    'thursday',
-    'friday',
-    'saturday',
-    'sunday',
-  ];
+  StoreRepository get _storeRepository =>
+      widget.storeRepository ?? sl.get<StoreRepository>();
 
-  static const _weekdayLabels = <String, String>{
-    'monday': 'Lunes',
-    'tuesday': 'Martes',
-    'wednesday': 'Miércoles',
-    'thursday': 'Jueves',
-    'friday': 'Viernes',
-    'saturday': 'Sábado',
-    'sunday': 'Domingo',
-  };
+  ProductRepository get _productRepository =>
+      widget.productRepository ?? sl.get<ProductRepository>();
+
+  UpdateStoreStatusUseCase get _updateStoreStatus =>
+      widget.updateStoreStatusUseCase ?? sl.get<UpdateStoreStatusUseCase>();
+
+  UpdateProductAvailabilityUseCase get _updateProductAvailability =>
+      widget.updateProductAvailabilityUseCase ??
+      sl.get<UpdateProductAvailabilityUseCase>();
+
+  SaveProductUseCase? get _saveProductUseCase =>
+      widget.saveProductUseCase ??
+      (sl.isRegistered<SaveProductUseCase>()
+          ? sl.get<SaveProductUseCase>()
+          : null);
+
+  SaveStoreUseCase? get _saveStoreUseCase =>
+      widget.saveStoreUseCase ??
+      (sl.isRegistered<SaveStoreUseCase>() ? sl.get<SaveStoreUseCase>() : null);
+
+  UserSession? get _session =>
+      widget.session ??
+      (sl.isRegistered<AuthController>()
+          ? sl.get<AuthController>().session
+          : null);
 
   @override
   void initState() {
     super.initState();
-    _saveStore = sl.get<SaveStoreUseCase>();
-    _updateStoreStatus = sl.get<UpdateStoreStatusUseCase>();
-    _saveProduct = sl.get<SaveProductUseCase>();
-    _updateProductAvailability = sl.get<UpdateProductAvailabilityUseCase>();
     _loadStores();
   }
 
   @override
   void dispose() {
-    for (final controller in [
-      _storeNameController,
-      _storeAddressController,
-      _storePhoneController,
-      _storeDescriptionController,
-      _storeImageController,
-      _productNameController,
-      _productPriceController,
-      _productImageController,
-      _tierQuantityController,
-      _tierPriceController,
-      _depositController,
-    ]) {
-      controller.dispose();
-    }
-    for (final controller in _openingHourControllers.values) {
-      controller.dispose();
-    }
+    _searchController.dispose();
     super.dispose();
   }
 
   Future<void> _loadStores() async {
+    setState(() => _loading = true);
     final result = await _storeRepository.getStores();
     if (!mounted) return;
-    result.fold(
+
+    await result.fold(
       onSuccess: (stores) async {
+        final currentSessionId = _session?.userId;
+        Store? nextSelected;
+        if (stores.isNotEmpty) {
+          if (_selectedStore != null) {
+            nextSelected = stores.firstWhere(
+              (s) => s.id == _selectedStore!.id,
+              orElse: () => stores.first,
+            );
+          } else if (currentSessionId != null) {
+            nextSelected = stores.firstWhere(
+              (s) => s.ownerId == currentSessionId || s.id == currentSessionId,
+              orElse: () => stores.first,
+            );
+          } else {
+            nextSelected = stores.first;
+          }
+        }
         setState(() {
           _stores = stores;
-          _selectedStore ??= stores.isEmpty ? null : stores.first;
+          _selectedStore = nextSelected;
         });
-        if (_selectedStore != null) _loadStoreForm(_selectedStore!);
         await _loadProducts();
       },
-      onFailure: _showFailure,
+      onFailure: (failure) async {
+        setState(() => _loading = false);
+        _showFailure(failure);
+      },
     );
-  }
-
-  void _loadStoreForm(Store store) {
-    _storeNameController.text = store.name;
-    _storeAddressController.text = store.address;
-    _storePhoneController.text = store.phone;
-    _storeDescriptionController.text = store.description;
-    _storeImageController.text = store.imageUrl ?? '';
-    _isOpen = store.isOpen;
-    _hasOwnDelivery = store.hasOwnDelivery;
-    _allowsExternalDelivery = store.allowsExternalDelivery;
-    _allowsPickup = store.allowsPickup;
-    for (final day in _weekdays) {
-      _openingHourControllers[day]!.text = store.openingHours[day] ?? '';
-    }
   }
 
   Future<void> _loadProducts() async {
     final store = _selectedStore;
     if (store == null) {
-      setState(() => _products = []);
+      if (!mounted) return;
+      setState(() {
+        _products = const [];
+        _loading = false;
+      });
       return;
     }
+
     final result = await _productRepository.getProductsByStore(store.id);
     if (!mounted) return;
     result.fold(
-      onSuccess: (products) => setState(() => _products = products),
-      onFailure: _showFailure,
-    );
-  }
-
-  Future<void> _saveStoreForm() async {
-    final store = Store(
-      id:
-          _selectedStore?.id ??
-          'store-${DateTime.now().microsecondsSinceEpoch}',
-      // Contrato Identidad → catálogo: el dueño es el usuario con sesión.
-      ownerId:
-          _selectedStore?.ownerId ?? currentIdentity()?.id ?? 'current-user',
-      name: _storeNameController.text,
-      description: _storeDescriptionController.text,
-      address: _storeAddressController.text,
-      phone: _storePhoneController.text,
-      imageUrl: _storeImageController.text.trim().isEmpty
-          ? null
-          : _storeImageController.text.trim(),
-      isOpen: _isOpen,
-      hasOwnDelivery: _hasOwnDelivery,
-      allowsExternalDelivery: _allowsExternalDelivery,
-      allowsPickup: _allowsPickup,
-      openingHours: {
-        for (final day in _weekdays)
-          if (_openingHourControllers[day]!.text.trim().isNotEmpty)
-            day: _openingHourControllers[day]!.text.trim(),
+      onSuccess: (products) => setState(() {
+        _products = products;
+        _loading = false;
+      }),
+      onFailure: (failure) {
+        setState(() => _loading = false);
+        _showFailure(failure);
       },
-    );
-    final result = await _saveStore(store);
-    if (!mounted) return;
-    result.fold(
-      onSuccess: (saved) {
-        _selectedStore = saved;
-        _showMessage('Comercio guardado');
-        _loadStores();
-      },
-      onFailure: _showFailure,
-    );
-  }
-
-  Future<void> _saveProductForm() async {
-    final store = _selectedStore;
-    final price = double.tryParse(_productPriceController.text);
-    final tierQuantity = int.tryParse(_tierQuantityController.text);
-    final tierPrice = double.tryParse(_tierPriceController.text);
-    final deposit = double.tryParse(_depositController.text) ?? 0;
-    if (store == null || price == null) {
-      _showFailure(
-        const ValidationFailure('Selecciona un comercio y un precio válido'),
-      );
-      return;
-    }
-    final hasTierInput =
-        _tierQuantityController.text.trim().isNotEmpty ||
-        _tierPriceController.text.trim().isNotEmpty;
-    if (hasTierInput && (tierQuantity == null || tierPrice == null)) {
-      _showFailure(
-        const ValidationFailure('Completa la cantidad y el precio escalonado'),
-      );
-      return;
-    }
-    if (deposit < 0) {
-      _showFailure(
-        const ValidationFailure('El depósito no puede ser negativo'),
-      );
-      return;
-    }
-    final productId = 'product-${DateTime.now().microsecondsSinceEpoch}';
-    final result = await _saveProduct(
-      Product(
-        id: productId,
-        storeId: store.id,
-        name: _productNameController.text,
-        basePrice: price,
-        imageUrl: _productImageController.text.trim().isEmpty
-            ? null
-            : _productImageController.text.trim(),
-        priceRules: tierQuantity != null && tierPrice != null
-            ? [
-                PriceRule(
-                  id: 'rule-${DateTime.now().microsecondsSinceEpoch}',
-                  productId: productId,
-                  minQuantity: tierQuantity,
-                  unitPrice: tierPrice,
-                ),
-              ]
-            : const [],
-        isReturnableContainer: deposit > 0,
-        containerDepositPrice: deposit,
-        returnableContainer: deposit > 0
-            ? ReturnableContainer(
-                id: 'container-$productId',
-                productId: productId,
-                isReturnable: true,
-                depositPrice: deposit,
-              )
-            : null,
-      ),
-    );
-    if (!mounted) return;
-    result.fold(
-      onSuccess: (_) {
-        _productNameController.clear();
-        _productPriceController.clear();
-        _productImageController.clear();
-        _tierQuantityController.clear();
-        _tierPriceController.clear();
-        _depositController.clear();
-        _showMessage('Producto guardado');
-        _loadProducts();
-      },
-      onFailure: _showFailure,
     );
   }
 
   Future<void> _toggleStoreStatus(bool value) async {
     final store = _selectedStore;
-    if (store == null) return;
+    if (store == null || _togglingStore) return;
+    setState(() => _togglingStore = true);
     final result = await _updateStoreStatus(storeId: store.id, isOpen: value);
     if (!mounted) return;
+    setState(() => _togglingStore = false);
+
     result.fold(
       onSuccess: (_) {
         final updatedStore = Store(
@@ -287,7 +195,6 @@ class _StoreManagementPageState extends State<StoreManagementPage> {
         );
         setState(() {
           _selectedStore = updatedStore;
-          _isOpen = value;
           _stores = _stores
               .map((item) => item.id == updatedStore.id ? updatedStore : item)
               .toList();
@@ -307,6 +214,44 @@ class _StoreManagementPageState extends State<StoreManagementPage> {
     result.fold(onSuccess: (_) => _loadProducts(), onFailure: _showFailure);
   }
 
+  Future<void> _openConfig() async {
+    final result = await Navigator.push<Store?>(
+      context,
+      MaterialPageRoute<Store?>(
+        builder: (_) => StoreConfigPage(
+          initialStore: _selectedStore,
+          storeRepository: widget.storeRepository,
+          saveStoreUseCase: _saveStoreUseCase,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (result != null) {
+      setState(() => _selectedStore = result);
+    }
+    await _loadStores();
+  }
+
+  Future<void> _openProductEditor({Product? product}) async {
+    final store = _selectedStore;
+    if (store == null) return;
+
+    final saved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute<bool>(
+        builder: (_) => ProductEditorPage(
+          storeId: store.id,
+          initialProduct: product,
+          saveProductUseCase: _saveProductUseCase,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (saved == true) {
+      await _loadProducts();
+    }
+  }
+
   void _showFailure(Failure failure) => _showMessage(failure.message);
 
   void _showMessage(String message) {
@@ -315,231 +260,405 @@ class _StoreManagementPageState extends State<StoreManagementPage> {
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
+  List<Product> get _filteredProducts {
+    final query = _searchController.text.trim().toLowerCase();
+    return _products.where((product) {
+      if (_filter == _CatalogFilter.active && !product.isAvailable) {
+        return false;
+      }
+      if (_filter == _CatalogFilter.outOfStock && product.isAvailable) {
+        return false;
+      }
+      if (query.isEmpty) return true;
+      return product.name.toLowerCase().contains(query) ||
+          product.description.toLowerCase().contains(query);
+    }).toList();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final session = _session;
+    final activeCount = _products.where((p) => p.isAvailable).length;
+    final outOfStockCount = _products.length - activeCount;
+    final filtered = _filteredProducts;
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Mis comercios y productos'),
-        // Acceso al chat desde el comercio (módulo chat).
-        actions: const [ChatInboxButton()],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          _buildStoreForm(),
-          const SizedBox(height: 24),
-          FilledButton.tonalIcon(
-            onPressed: () => Navigator.pushNamed(context, StoresRoutes.orders),
-            icon: const Icon(Icons.receipt_long),
-            label: const Text('Revisar pedidos'),
+      backgroundColor: AppColors.background,
+      appBar: BdTopBar(
+        eyebrow: 'STORE-02 · BEBIDAS DELIVERY',
+        title: 'Productos',
+        extraActions: [
+          const ChatInboxButton(),
+          IconButton(
+            key: const Key('store-management-config-icon'),
+            tooltip: 'Configuración del comercio',
+            icon: const Icon(Icons.tune_outlined, size: AppSizes.iconMd),
+            onPressed: _openConfig,
           ),
-          const SizedBox(height: 24),
-          _buildProductForm(),
-          const SizedBox(height: 16),
-          ..._products.map(_buildProductTile),
+        ],
+      ),
+      bottomNavigationBar: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.screenMargin,
+              AppSpacing.md,
+              AppSpacing.screenMargin,
+              AppSpacing.md,
+            ),
+            decoration: const BoxDecoration(
+              color: AppColors.surface,
+              border: Border(top: BorderSide(color: AppColors.border)),
+            ),
+            child: Center(
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 620),
+                child: BdPrimaryButton(
+                  key: const Key('store-add-product-button'),
+                  label: 'Agregar producto',
+                  icon: Icons.add,
+                  onPressed: _selectedStore == null
+                      ? null
+                      : () => _openProductEditor(),
+                ),
+              ),
+            ),
+          ),
+          if (session != null)
+            RoleBottomBar(
+              session: session,
+              currentTab: RoleNavTab.exploreOrCatalog,
+            ),
+        ],
+      ),
+      body: SafeArea(
+        child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : RefreshIndicator(
+                onRefresh: _loadStores,
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: AppSpacing.screenPadding,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 620),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (_selectedStore == null)
+                            BdEmptyState(
+                              icon: Icons.storefront_outlined,
+                              title: 'Configura tu comercio',
+                              message: 'Crea el perfil de tu tienda antes de agregar bebidas al catálogo.',
+                              actionLabel: 'Configurar comercio',
+                              onAction: _openConfig,
+                            )
+                          else ...[
+                            _buildStoreHeader(_selectedStore!),
+                            const SizedBox(height: AppSpacing.lg),
+                            Text('Tu catálogo', style: AppTypography.title),
+                            const SizedBox(height: AppSpacing.md),
+                            BdTextField(
+                              fieldKey: const Key('store-catalog-search-field'),
+                              controller: _searchController,
+                              label: 'Buscar producto',
+                              hintText: 'Nombre o descripción',
+                              prefixIcon: Icons.search,
+                              onChanged: (_) => setState(() {}),
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            Wrap(
+                              spacing: AppSpacing.sm,
+                              runSpacing: AppSpacing.xs,
+                              children: [
+                                _FilterChipButton(
+                                  label: 'Todos (${_products.length})',
+                                  selected: _filter == _CatalogFilter.all,
+                                  onSelected: () => setState(
+                                    () => _filter = _CatalogFilter.all,
+                                  ),
+                                ),
+                                _FilterChipButton(
+                                  label: 'Activos · $activeCount',
+                                  selected: _filter == _CatalogFilter.active,
+                                  onSelected: () => setState(
+                                    () => _filter = _CatalogFilter.active,
+                                  ),
+                                ),
+                                _FilterChipButton(
+                                  label: 'Sin stock · $outOfStockCount',
+                                  selected:
+                                      _filter == _CatalogFilter.outOfStock,
+                                  onSelected: () => setState(
+                                    () => _filter = _CatalogFilter.outOfStock,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: AppSpacing.md),
+                            if (filtered.isEmpty)
+                              BdEmptyState(
+                                icon: Icons.local_drink_outlined,
+                                title: _products.isEmpty
+                                    ? 'Catálogo vacío'
+                                    : 'Sin coincidencias',
+                                message: _products.isEmpty
+                                    ? 'Agrega tu primer producto para que los clientes puedan hacer pedidos.'
+                                    : 'Prueba ajustando el texto de búsqueda o el filtro.',
+                                actionLabel: _products.isEmpty
+                                    ? 'Agregar producto'
+                                    : null,
+                                onAction: _products.isEmpty
+                                    ? () => _openProductEditor()
+                                    : null,
+                              )
+                            else
+                              for (final product in filtered) ...[
+                                _buildProductCard(product),
+                                const SizedBox(height: AppSpacing.md),
+                              ],
+                            const SizedBox(height: AppSpacing.xs),
+                            Text(
+                              'Editar o guardar solo cambia el catálogo. Nunca recalcula pedidos históricos.',
+                              style: AppTypography.helper,
+                            ),
+                          ],
+                          const SizedBox(height: AppSpacing.xl),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+
+  Widget _buildStoreHeader(Store store) {
+    return BdCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_stores.length > 1) ...[
+            DropdownButtonFormField<Store>(
+              isExpanded: true,
+              initialValue: store,
+              decoration: const InputDecoration(labelText: 'Comercio activo'),
+              items: _stores
+                  .map(
+                    (item) => DropdownMenuItem<Store>(
+                      value: item,
+                      child: Text(item.name),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (next) {
+                if (next == null) return;
+                setState(() => _selectedStore = next);
+                _loadProducts();
+              },
+            ),
+            const SizedBox(height: AppSpacing.md),
+          ],
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(store.name, style: AppTypography.subtitle),
+                    if (store.address.trim().isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(store.address, style: AppTypography.helper),
+                    ],
+                    const SizedBox(height: AppSpacing.sm),
+                    BdStatusBadge(
+                      label: store.isOpen ? 'Abierto' : 'Cerrado',
+                      tone: store.isOpen
+                          ? BdStatusTone.delivered
+                          : BdStatusTone.rejected,
+                      compact: true,
+                    ),
+                  ],
+                ),
+              ),
+              Switch.adaptive(
+                value: store.isOpen,
+                activeThumbColor: AppColors.primary,
+                onChanged: _togglingStore ? null : _toggleStoreStatus,
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.sm,
+            children: [
+              BdSecondaryButton(
+                key: const Key('store-management-open-config'),
+                label: 'Configurar comercio',
+                icon: Icons.tune_outlined,
+                fullWidth: false,
+                onPressed: _openConfig,
+              ),
+              BdSecondaryButton(
+                key: const Key('store-management-open-orders'),
+                label: 'Pedidos recibidos',
+                icon: Icons.receipt_long_outlined,
+                fullWidth: false,
+                onPressed: () =>
+                    Navigator.pushNamed(context, StoresRoutes.orders),
+              ),
+            ],
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildStoreForm() {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'Comercio',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-            ),
-            _field(_storeNameController, 'Nombre'),
-            _field(_storeAddressController, 'Dirección'),
-            _field(_storePhoneController, 'Teléfono'),
-            _field(_storeDescriptionController, 'Descripción'),
-            _field(
-              _storeImageController,
-              'URL de imagen del comercio (opcional)',
-              onChanged: (_) => setState(() {}),
-            ),
-            if (_storeImageController.text.trim().isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Image.network(
-                  _storeImageController.text.trim(),
-                  height: 96,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) =>
-                      const Icon(Icons.store, size: 48),
-                ),
-              ),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Comercio abierto'),
-              value: _isOpen,
-              onChanged: (value) => setState(() => _isOpen = value),
-            ),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Delivery propio'),
-              value: _hasOwnDelivery,
-              onChanged: (value) =>
-                  setState(() => _hasOwnDelivery = value ?? false),
-            ),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Repartidor de plataforma'),
-              value: _allowsExternalDelivery,
-              onChanged: (value) =>
-                  setState(() => _allowsExternalDelivery = value ?? false),
-            ),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Retiro en local'),
-              value: _allowsPickup,
-              onChanged: (value) =>
-                  setState(() => _allowsPickup = value ?? false),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Horarios de atención',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-            for (final day in _weekdays)
-              _field(
-                _openingHourControllers[day]!,
-                _weekdayLabels[day]!,
-                hintText: '09:00-22:00',
-              ),
-            FilledButton(
-              onPressed: _saveStoreForm,
-              child: const Text('Guardar comercio'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  Widget _buildProductCard(Product product) {
+    final tiersCount = product.priceRules.length + product.quantityTiers.length;
 
-  Widget _buildProductForm() {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'Producto básico',
-              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+    return BdCard(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: AppColors.primarySoft,
+              borderRadius: AppRadius.fieldBorder,
             ),
-            DropdownButton<Store>(
-              isExpanded: true,
-              value: _selectedStore,
-              hint: const Text('Selecciona un comercio'),
-              items: _stores
-                  .map(
-                    (store) =>
-                        DropdownMenuItem(value: store, child: Text(store.name)),
+            clipBehavior: Clip.antiAlias,
+            alignment: Alignment.center,
+            child: product.imageUrl == null || product.imageUrl!.trim().isEmpty
+                ? const Icon(
+                    Icons.local_drink_outlined,
+                    size: AppSizes.iconMd,
+                    color: AppColors.primary,
                   )
-                  .toList(),
-              onChanged: (store) {
-                if (store == null) return;
-                setState(() {
-                  _selectedStore = store;
-                  _loadStoreForm(store);
-                });
-                _loadProducts();
-              },
+                : Image.network(
+                    product.imageUrl!,
+                    width: 56,
+                    height: 56,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stack) => const Icon(
+                      Icons.local_drink_outlined,
+                      size: AppSizes.iconMd,
+                      color: AppColors.primary,
+                    ),
+                  ),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  product.name,
+                  style: AppTypography.bodySemibold,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  '\$${product.basePrice.toStringAsFixed(2)} USD',
+                  style: AppTypography.price.copyWith(color: AppColors.accent),
+                ),
+                const SizedBox(height: AppSpacing.xs),
+                Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    BdStatusBadge(
+                      label: product.isAvailable ? 'Disponible' : 'Sin stock',
+                      tone: product.isAvailable
+                          ? BdStatusTone.delivered
+                          : BdStatusTone.rejected,
+                      compact: true,
+                    ),
+                    if (product.isReturnableContainer)
+                      Text(
+                        '· Depósito \$${product.containerDepositPrice.toStringAsFixed(2)}',
+                        style: AppTypography.helper,
+                      ),
+                    if (tiersCount > 0)
+                      Text(
+                        '· $tiersCount rango(s)',
+                        style: AppTypography.helper,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.sm),
+                SizedBox(
+                  width: double.infinity,
+                  child: Wrap(
+                    spacing: AppSpacing.sm,
+                    runSpacing: AppSpacing.xs,
+                    alignment: WrapAlignment.spaceBetween,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      TextButton.icon(
+                        key: Key('store-edit-product-${product.id}'),
+                        onPressed: () => _openProductEditor(product: product),
+                        icon: const Icon(Icons.edit_outlined, size: 16),
+                        label: const Text('Editar'),
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppColors.primary,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpacing.sm,
+                            vertical: AppSpacing.xs,
+                          ),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                      ),
+                      Switch.adaptive(
+                        key: Key('store-toggle-product-${product.id}'),
+                        value: product.isAvailable,
+                        activeThumbColor: AppColors.primary,
+                        onChanged: (value) => _toggleProduct(product, value),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            _field(_productNameController, 'Nombre del producto'),
-            _field(
-              _productPriceController,
-              'Precio base',
-              keyboardType: TextInputType.number,
-            ),
-            _field(_productImageController, 'URL de imagen (opcional)'),
-            _field(
-              _tierQuantityController,
-              'Cantidad mínima para precio escalonado (opcional)',
-              keyboardType: TextInputType.number,
-            ),
-            _field(
-              _tierPriceController,
-              'Precio unitario escalonado (opcional)',
-              keyboardType: TextInputType.number,
-            ),
-            _field(
-              _depositController,
-              'Depósito por envase retornable (opcional)',
-              keyboardType: TextInputType.number,
-            ),
-            FilledButton(
-              onPressed: _selectedStore == null ? null : _saveProductForm,
-              child: const Text('Guardar producto'),
-            ),
-            if (_selectedStore != null)
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Comercio abierto/cerrado'),
-                value: _selectedStore!.isOpen,
-                onChanged: _toggleStoreStatus,
-              ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
+}
 
-  Widget _buildProductTile(Product product) {
-    return ListTile(
-      leading: product.imageUrl == null
-          ? const Icon(Icons.local_drink)
-          : Image.network(
-              product.imageUrl!,
-              width: 48,
-              height: 48,
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) =>
-                  const Icon(Icons.local_drink),
-            ),
-      title: Text(product.name),
-      subtitle: Text(
-        product.isAvailable
-            ? '\$${product.basePrice.toStringAsFixed(2)} · Disponible'
-            : 'Agotado',
-        style: TextStyle(
-          color: product.isAvailable
-              ? Theme.of(context).colorScheme.onSurfaceVariant
-              : Theme.of(context).colorScheme.error,
-          fontWeight: product.isAvailable ? null : FontWeight.bold,
-        ),
-      ),
-      trailing: Switch(
-        value: product.isAvailable,
-        onChanged: (value) => _toggleProduct(product, value),
-      ),
-    );
-  }
+class _FilterChipButton extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onSelected;
 
-  Widget _field(
-    TextEditingController controller,
-    String label, {
-    TextInputType? keyboardType,
-    String? hintText,
-    void Function(String)? onChanged,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: TextField(
-        controller: controller,
-        keyboardType: keyboardType,
-        onChanged: onChanged,
-        decoration: InputDecoration(
-          labelText: label,
-          hintText: hintText,
-          border: const OutlineInputBorder(),
-        ),
+  const _FilterChipButton({
+    required this.label,
+    required this.selected,
+    required this.onSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      onSelected: (_) => onSelected(),
+      selectedColor: AppColors.primarySoft,
+      backgroundColor: AppColors.surface,
+      labelStyle: AppTypography.label.copyWith(
+        color: selected ? AppColors.primary : AppColors.textSecondary,
       ),
+      side: BorderSide(color: selected ? AppColors.primary : AppColors.border),
+      shape: RoundedRectangleBorder(borderRadius: AppRadius.badgeBorder),
     );
   }
 }

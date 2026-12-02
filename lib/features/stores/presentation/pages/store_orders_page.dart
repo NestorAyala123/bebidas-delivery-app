@@ -1,28 +1,59 @@
 import 'package:flutter/material.dart';
 
+import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_tokens.dart';
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/errors/failures.dart';
+import '../../../../core/widgets/bd_buttons.dart';
+import '../../../../core/widgets/bd_cards.dart';
+import '../../../../core/widgets/bd_feedback.dart';
+import '../../../../core/widgets/bd_navigation.dart';
+import '../../../auth/domain/entities/user_session.dart';
+import '../../../auth/presentation/state/auth_controller.dart';
+import '../../../auth/presentation/widgets/role_bottom_bar.dart';
+import '../../../chat/presentation/widgets/chat_inbox_button.dart';
 import '../../../orders/domain/entities/order.dart';
 import '../../../orders/domain/entities/order_status.dart';
 import '../../../orders/domain/repositories/order_repository.dart';
+import '../../../orders/presentation/widgets/store_order_detail_card.dart';
 import '../../domain/entities/store.dart';
 import '../../domain/repositories/store_repository.dart';
 
+/// Gestión de pedidos recibidos desde el módulo de comercios (`STORE-04`).
 class StoreOrdersPage extends StatefulWidget {
-  const StoreOrdersPage({super.key});
+  final UserSession? session;
+  final StoreRepository? storeRepository;
+  final OrderRepository? orderRepository;
+
+  const StoreOrdersPage({
+    super.key,
+    this.session,
+    this.storeRepository,
+    this.orderRepository,
+  });
 
   @override
   State<StoreOrdersPage> createState() => _StoreOrdersPageState();
 }
 
 class _StoreOrdersPageState extends State<StoreOrdersPage> {
-  final _storeRepository = sl.get<StoreRepository>();
-  final _orderRepository = sl.get<OrderRepository>();
-
-  List<Store> _stores = [];
-  List<Order> _orders = [];
+  List<Store> _stores = const [];
+  List<Order> _orders = const [];
   Store? _selectedStore;
   bool _loading = true;
+  String? _workingOrderId;
+
+  StoreRepository get _storeRepository =>
+      widget.storeRepository ?? sl.get<StoreRepository>();
+
+  OrderRepository get _orderRepository =>
+      widget.orderRepository ?? sl.get<OrderRepository>();
+
+  UserSession? get _session =>
+      widget.session ??
+      (sl.isRegistered<AuthController>()
+          ? sl.get<AuthController>().session
+          : null);
 
   @override
   void initState() {
@@ -32,16 +63,31 @@ class _StoreOrdersPageState extends State<StoreOrdersPage> {
 
   Future<void> _loadStores() async {
     final result = await _storeRepository.getStores();
-
     if (!mounted) return;
 
     result.fold(
       onSuccess: (stores) {
+        final sessionId = _session?.userId;
+        Store? nextSelected;
+        if (stores.isNotEmpty) {
+          if (_selectedStore != null) {
+            nextSelected = stores.firstWhere(
+              (s) => s.id == _selectedStore!.id,
+              orElse: () => stores.first,
+            );
+          } else if (sessionId != null) {
+            nextSelected = stores.firstWhere(
+              (s) => s.ownerId == sessionId || s.id == sessionId,
+              orElse: () => stores.first,
+            );
+          } else {
+            nextSelected = stores.first;
+          }
+        }
         setState(() {
           _stores = stores;
-          _selectedStore ??= stores.isEmpty ? null : stores.first;
+          _selectedStore = nextSelected;
         });
-
         _loadOrders();
       },
       onFailure: (failure) {
@@ -53,21 +99,17 @@ class _StoreOrdersPageState extends State<StoreOrdersPage> {
 
   Future<void> _loadOrders() async {
     final store = _selectedStore;
-
     if (store == null) {
       if (!mounted) return;
-
       setState(() {
-        _orders = [];
+        _orders = const [];
         _loading = false;
       });
       return;
     }
 
     setState(() => _loading = true);
-
     final result = await _orderRepository.getOrdersByStore(store.id);
-
     if (!mounted) return;
 
     result.fold(
@@ -87,13 +129,14 @@ class _StoreOrdersPageState extends State<StoreOrdersPage> {
   Future<void> _confirmOrder(Order order) async {
     final store = _selectedStore;
     if (store == null) return;
+    setState(() => _workingOrderId = order.id);
 
     final result = await _orderRepository.confirmOrder(
       orderId: order.id,
       storeId: store.id,
     );
-
     if (!mounted) return;
+    setState(() => _workingOrderId = null);
 
     result.fold(
       onSuccess: (_) {
@@ -108,54 +151,23 @@ class _StoreOrdersPageState extends State<StoreOrdersPage> {
     final store = _selectedStore;
     if (store == null) return;
 
-    final controller = TextEditingController();
-
-    final reason = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          title: const Text('Rechazar pedido'),
-          content: TextField(
-            controller: controller,
-            autofocus: true,
-            maxLines: 3,
-            decoration: const InputDecoration(
-              labelText: 'Motivo del rechazo',
-              hintText: 'Indique por qué se rechaza el pedido',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final value = controller.text.trim();
-
-                if (value.isEmpty) return;
-
-                Navigator.pop(dialogContext, value);
-              },
-              child: const Text('Rechazar pedido'),
-            ),
-          ],
-        );
-      },
+    final reason = await showRejectOrderDialog(
+      context,
+      cancelLabel: 'Cancelar',
+      confirmLabel: 'Rechazar pedido',
+      requireNonEmptyOnSubmit: true,
     );
 
-    controller.dispose();
-
     if (reason == null || !mounted) return;
+    setState(() => _workingOrderId = order.id);
 
     final result = await _orderRepository.rejectOrder(
       orderId: order.id,
       storeId: store.id,
       reason: reason,
     );
-
     if (!mounted) return;
+    setState(() => _workingOrderId = null);
 
     result.fold(
       onSuccess: (_) {
@@ -166,109 +178,117 @@ class _StoreOrdersPageState extends State<StoreOrdersPage> {
     );
   }
 
-  void _showFailure(Failure failure) {
-    _showMessage(failure.message);
-  }
+  void _showFailure(Failure failure) => _showMessage(failure.message);
 
   void _showMessage(String message) {
     if (!mounted) return;
-
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override
   Widget build(BuildContext context) {
+    final session = _session;
+
     return Scaffold(
-      appBar: AppBar(title: const Text('Pedidos del comercio')),
-      body: RefreshIndicator(
-        onRefresh: _loadOrders,
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            DropdownButtonFormField<Store>(
-              initialValue: _selectedStore,
-              decoration: const InputDecoration(
-                labelText: 'Comercio',
-                border: OutlineInputBorder(),
-              ),
-              items: _stores
-                  .map(
-                    (store) => DropdownMenuItem<Store>(
-                      value: store,
-                      child: Text(store.name),
-                    ),
-                  )
-                  .toList(),
-              onChanged: (store) {
-                setState(() => _selectedStore = store);
-                _loadOrders();
-              },
-            ),
-            const SizedBox(height: 16),
-            if (_loading)
-              const Center(child: CircularProgressIndicator())
-            else if (_orders.isEmpty)
-              const Card(
-                child: Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Center(
-                    child: Text('No hay pedidos para este comercio.'),
-                  ),
-                ),
-              )
-            else
-              ..._orders.map(_buildOrderCard),
-          ],
-        ),
+      backgroundColor: AppColors.background,
+      appBar: BdTopBar(
+        eyebrow: 'STORE-04 · BEBIDAS DELIVERY',
+        title: 'Pedidos recibidos',
+        extraActions: [
+          const ChatInboxButton(),
+          IconButton(
+            tooltip: 'Actualizar',
+            onPressed: _loading ? null : _loadOrders,
+            icon: const Icon(Icons.refresh, size: AppSizes.iconMd),
+          ),
+        ],
       ),
-    );
-  }
-
-  Widget _buildOrderCard(Order order) {
-    final isPending = order.status == OrderStatus.created;
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Pedido ${order.id}',
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            Text('Cliente: ${order.customerId}'),
-            Text('Dirección: ${order.deliveryAddress}'),
-            Text('Total: \$${order.total.toStringAsFixed(2)}'),
-            Text('Estado: ${_statusLabel(order.status)}'),
-            const SizedBox(height: 8),
-            ...order.items.map(
-              (item) => Text('${item.quantity} x ${item.productName}'),
-            ),
-            if (isPending) ...[
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => _rejectOrder(order),
-                      child: const Text('Rechazar'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: () => _confirmOrder(order),
-                      child: const Text('Confirmar'),
-                    ),
-                  ),
-                ],
+      bottomNavigationBar: session != null
+          ? RoleBottomBar(
+              session: session,
+              currentTab: RoleNavTab.ordersOrOffers,
+            )
+          : null,
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: _loadOrders,
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: AppSpacing.screenPadding,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 620),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_stores.isNotEmpty) ...[
+                      BdCard(
+                        child: DropdownButtonFormField<Store>(
+                          isExpanded: true,
+                          initialValue: _selectedStore,
+                          decoration: const InputDecoration(
+                            labelText: 'Comercio',
+                          ),
+                          items: _stores
+                              .map(
+                                (store) => DropdownMenuItem<Store>(
+                                  value: store,
+                                  child: Text(store.name),
+                                ),
+                              )
+                              .toList(),
+                          onChanged: (store) {
+                            setState(() => _selectedStore = store);
+                            _loadOrders();
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: AppSpacing.md),
+                    ],
+                    if (_loading)
+                      const Padding(
+                        padding: EdgeInsets.all(AppSpacing.xl),
+                        child: Center(child: CircularProgressIndicator()),
+                      )
+                    else if (_orders.isEmpty)
+                      const BdEmptyState(
+                        icon: Icons.receipt_long_outlined,
+                        title: 'No hay pedidos para este comercio.',
+                        message: 'Cuando lleguen nuevos pedidos, podrás aceptarlos o rechazarlos desde aquí.',
+                      )
+                    else
+                      StoreOrdersQueueView(
+                        orders: _orders,
+                        workingOrderId: _workingOrderId,
+                        statusLabelBuilder: _statusLabel,
+                        actionsBuilder: (order) {
+                          if (order.status != OrderStatus.created) {
+                            return const [];
+                          }
+                          return [
+                            BdPrimaryButton(
+                              label: 'Aceptar pedido',
+                              icon: Icons.check_outlined,
+                              fullWidth: false,
+                              onPressed: () => _confirmOrder(order),
+                            ),
+                            BdSecondaryButton(
+                              label: 'Rechazar',
+                              icon: Icons.close_outlined,
+                              foregroundColor: AppColors.error,
+                              fullWidth: false,
+                              onPressed: () => _rejectOrder(order),
+                            ),
+                          ];
+                        },
+                      ),
+                    const SizedBox(height: AppSpacing.xl),
+                  ],
+                ),
               ),
-            ],
-          ],
+            ),
+          ),
         ),
       ),
     );

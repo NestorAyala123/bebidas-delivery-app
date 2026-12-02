@@ -1,10 +1,21 @@
 import 'package:flutter/material.dart';
 
+import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_tokens.dart';
+import '../../../../app/theme/app_typography.dart';
 import '../../../../core/di/service_locator.dart';
+import '../../../../core/widgets/bd_buttons.dart';
+import '../../../../core/widgets/bd_cards.dart';
+import '../../../../core/widgets/bd_feedback.dart';
+import '../../../../core/widgets/bd_navigation.dart';
+import '../../../auth/domain/entities/user_session.dart';
+import '../../../auth/presentation/state/auth_controller.dart';
+import '../../../auth/presentation/widgets/role_bottom_bar.dart';
 import '../../../users/domain/entities/identity_contract.dart';
 import '../../../users/domain/entities/role.dart';
 import '../../domain/entities/delivery_request.dart';
 import '../../domain/use_cases/accept_delivery_offer_use_case.dart';
+import '../../domain/use_cases/adjust_customer_delivery_offer_use_case.dart';
 import '../../domain/use_cases/get_delivery_history_use_case.dart';
 import '../../domain/use_cases/get_delivery_offers_use_case.dart';
 import '../../domain/use_cases/get_driver_availability_use_case.dart';
@@ -13,21 +24,17 @@ import '../../domain/use_cases/reject_delivery_offer_use_case.dart';
 import '../../domain/use_cases/set_driver_availability_use_case.dart';
 import '../../domain/use_cases/submit_delivery_offer_use_case.dart';
 import '../../domain/use_cases/update_delivery_status_use_case.dart';
-import '../../domain/use_cases/adjust_customer_delivery_offer_use_case.dart';
 import '../utils/delivery_formatters.dart';
 import '../widgets/delivery_status_chip.dart';
 import 'delivery_history_page.dart';
 import 'delivery_request_detail_page.dart';
 import 'driver_availability_page.dart';
 
-/// Pantalla principal del flujo de ofertas de delivery.
+/// Pantalla principal del flujo de ofertas de delivery (`DRIVER-02`).
 ///
-/// - Repartidor: consulta solicitudes pendientes y accede a la negociación.
+/// - Repartidor: consulta solicitudes pendientes ya aceptadas por el comercio.
 /// - Cliente / comercio: consulta únicamente sus propias solicitudes en
 ///   negociación para comparar y responder a las ofertas.
-///
-/// El filtrado por propietario es solo de visibilidad: la autorización
-/// definitiva la aplican los casos de uso y el repositorio.
 class DeliveryOffersPage extends StatefulWidget {
   final IdentityContract identity;
   final GetPendingDeliveryRequestsUseCase? getPendingRequestsUseCase;
@@ -65,6 +72,10 @@ class _DeliveryOffersPageState extends State<DeliveryOffersPage> {
       widget.getPendingRequestsUseCase ??
       sl.get<GetPendingDeliveryRequestsUseCase>();
 
+  UserSession? get _session => sl.isRegistered<AuthController>()
+      ? sl.get<AuthController>().session
+      : null;
+
   @override
   void initState() {
     super.initState();
@@ -96,8 +107,6 @@ class _DeliveryOffersPageState extends State<DeliveryOffersPage> {
     }
   }
 
-  /// Acota la lista según el rol. Es un filtro de visibilidad de la vista;
-  /// la autorización definitiva permanece en los casos de uso.
   List<DeliveryRequest> _scopeRequests(List<DeliveryRequest> requests) {
     return switch (widget.identity.rbacRole) {
       Role.driver => List<DeliveryRequest>.unmodifiable(requests),
@@ -164,7 +173,6 @@ class _DeliveryOffersPageState extends State<DeliveryOffersPage> {
       ),
     );
 
-    // Una asignación retira la solicitud de la lista de pendientes.
     if (mounted) {
       await _loadRequests();
     }
@@ -200,23 +208,37 @@ class _DeliveryOffersPageState extends State<DeliveryOffersPage> {
 
   @override
   Widget build(BuildContext context) {
+    final session = _session;
+    final showDriverBottomBar =
+        session != null &&
+        session.user.isDriver &&
+        widget.identity.rbacRole == Role.driver;
+
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_title),
-        actions: [
+      backgroundColor: AppColors.background,
+      appBar: BdTopBar(
+        eyebrow: 'DRIVER-02 · BEBIDAS DELIVERY',
+        title: _title,
+        extraActions: [
           IconButton(
-            icon: const Icon(Icons.history),
+            icon: const Icon(Icons.history, size: AppSizes.iconMd),
             tooltip: 'Historial',
             onPressed: _isLoading ? null : _openHistory,
           ),
           IconButton(
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh, size: AppSizes.iconMd),
             tooltip: 'Refrescar',
             onPressed: _isLoading ? null : _loadRequests,
           ),
         ],
       ),
-      body: _buildBody(),
+      bottomNavigationBar: showDriverBottomBar
+          ? RoleBottomBar(
+              session: session,
+              currentTab: RoleNavTab.exploreOrCatalog,
+            )
+          : null,
+      body: SafeArea(child: _buildBody()),
     );
   }
 
@@ -228,24 +250,19 @@ class _DeliveryOffersPageState extends State<DeliveryOffersPage> {
     if (_errorMessage != null) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.error_outline, size: 48, color: Colors.red.shade700),
-              const SizedBox(height: 12),
-              Text(
-                _errorMessage!,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.red.shade900, fontSize: 16),
-              ),
-              const SizedBox(height: 16),
-              ElevatedButton.icon(
+          padding: AppSpacing.screenPadding,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: BdFeedbackBanner(
+              tone: BdFeedbackTone.error,
+              message: _errorMessage!,
+              action: BdPrimaryButton(
+                label: 'Reintentar',
+                icon: Icons.refresh,
+                fullWidth: false,
                 onPressed: _loadRequests,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Reintentar'),
               ),
-            ],
+            ),
           ),
         ),
       );
@@ -255,47 +272,119 @@ class _DeliveryOffersPageState extends State<DeliveryOffersPage> {
 
     return RefreshIndicator(
       onRefresh: _loadRequests,
-      child: ListView(
-        padding: const EdgeInsets.all(12),
-        children: [
-          if (isDriver) _buildDriverCard(),
-          if (isDriver) const SizedBox(height: 8),
-          if (_requests.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 16),
-              child: Column(
-                children: [
-                  Icon(Icons.inbox_outlined, size: 48, color: Colors.grey),
-                  const SizedBox(height: 12),
-                  Text(
-                    _emptyMessage,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(fontSize: 16),
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: AppSpacing.screenPadding,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 620),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (isDriver) ...[
+                  const BdFeedbackBanner(
+                    tone: BdFeedbackTone.info,
+                    message: 'Solo aparecen pedidos ya aceptados por el comercio. No se muestran solicitudes sin confirmar.',
                   ),
+                  const SizedBox(height: AppSpacing.md),
+                  _buildDriverCard(),
+                  const SizedBox(height: AppSpacing.md),
                 ],
-              ),
-            )
-          else
-            ..._requests.map(_buildRequestCard),
-        ],
+                Text('Solicitudes de entrega', style: AppTypography.subtitle),
+                const SizedBox(height: AppSpacing.md),
+                if (_requests.isEmpty)
+                  BdEmptyState(
+                    icon: Icons.inbox_outlined,
+                    title: 'Sin solicitudes',
+                    message: _emptyMessage,
+                  )
+                else
+                  for (final request in _requests) ...[
+                    _buildRequestCard(request),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
+                if (isDriver)
+                  Text(
+                    'Aceptar o proponer una tarifa no te autoasigna. El comercio selecciona una única oferta.',
+                    style: AppTypography.helper,
+                  ),
+                const SizedBox(height: AppSpacing.xl),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
 
   Widget _buildDriverCard() {
-    return Card(
-      color: Colors.orange.shade50,
-      child: ListTile(
-        leading: const Icon(Icons.two_wheeler, color: Colors.deepOrange),
-        title: Text(widget.identity.displayName),
-        subtitle: const Text(
-          'Gestiona tu disponibilidad antes de enviar ofertas.',
-        ),
-        trailing: TextButton(
-          key: const Key('manage-driver-availability'),
-          onPressed: _openAvailability,
-          child: const Text('Gestionar'),
-        ),
+    return BdCard(
+      backgroundColor: AppColors.accentSoft,
+      borderColor: AppColors.accentBorder,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final isCompact = constraints.maxWidth < 290;
+          final infoRow = Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: AppRadius.fieldBorder,
+                ),
+                alignment: Alignment.center,
+                child: const Icon(
+                  Icons.two_wheeler,
+                  size: AppSizes.iconMd,
+                  color: AppColors.accent,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.identity.displayName,
+                      style: AppTypography.bodySemibold,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Gestiona tu disponibilidad antes de enviar ofertas.',
+                      style: AppTypography.helper,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+          final action = TextButton(
+            key: const Key('manage-driver-availability'),
+            onPressed: _openAvailability,
+            style: TextButton.styleFrom(foregroundColor: AppColors.primary),
+            child: const Text('Gestionar'),
+          );
+
+          if (isCompact) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                infoRow,
+                const SizedBox(height: AppSpacing.xs),
+                Align(alignment: Alignment.centerRight, child: action),
+              ],
+            );
+          }
+
+          return Row(
+            children: [
+              Expanded(child: infoRow),
+              const SizedBox(width: AppSpacing.sm),
+              action,
+            ],
+          );
+        },
       ),
     );
   }
@@ -303,78 +392,72 @@ class _DeliveryOffersPageState extends State<DeliveryOffersPage> {
   Widget _buildRequestCard(DeliveryRequest request) {
     final isDriver = widget.identity.rbacRole == Role.driver;
 
-    return Card(
+    return BdCard(
       key: Key('request-${request.id}'),
-      margin: const EdgeInsets.only(bottom: 12),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: () => _openRequest(request),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+      onTap: () => _openRequest(request),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: AppSpacing.sm,
+            runSpacing: AppSpacing.xs,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Solicitud #${request.id}',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                      ),
-                    ),
-                  ),
-                  DeliveryStatusChip(status: request.status),
-                ],
+              Text('Solicitud #${request.id}', style: AppTypography.subtitle),
+              DeliveryStatusChip(status: request.status),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text('Origen: ${request.originAddress}', style: AppTypography.body),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Destino: ${request.destinationAddress}',
+            style: AppTypography.body,
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'Modalidad: ${deliveryModeLabel(request.deliveryMode.name)}',
+            style: AppTypography.helper,
+          ),
+          const SizedBox(height: AppSpacing.md),
+          const Divider(height: 1, color: AppColors.border),
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  request.distanceInKm != null
+                      ? '${request.distanceInKm} km'
+                      : 'Distancia no especificada',
+                  style: AppTypography.helper,
+                ),
               ),
-              const SizedBox(height: 8),
-              Text('Origen: ${request.originAddress}'),
-              const SizedBox(height: 4),
-              Text('Destino: ${request.destinationAddress}'),
-              const SizedBox(height: 4),
               Text(
-                'Modalidad: ${deliveryModeLabel(request.deliveryMode.name)}',
-                style: const TextStyle(color: Colors.grey),
-              ),
-              const Divider(height: 20),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    request.distanceInKm != null
-                        ? '${request.distanceInKm} km'
-                        : 'Distancia no especificada',
-                    style: const TextStyle(color: Colors.grey),
-                  ),
-                  Text(
-                    formatMoney(request.referenceFare),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 16,
-                      color: Colors.green,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      isDriver
-                          ? 'Toca para ver las ofertas y proponer una tarifa.'
-                          : 'Toca para comparar las ofertas recibidas.',
-                      style: const TextStyle(fontSize: 12, color: Colors.grey),
-                    ),
-                  ),
-                  const Icon(Icons.chevron_right, color: Colors.grey),
-                ],
+                formatMoney(request.referenceFare),
+                style: AppTypography.price.copyWith(color: AppColors.accent),
               ),
             ],
           ),
-        ),
+          const SizedBox(height: AppSpacing.sm),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  isDriver
+                      ? 'Toca para ver las ofertas y proponer una tarifa.'
+                      : 'Toca para comparar las ofertas recibidas.',
+                  style: AppTypography.helper,
+                ),
+              ),
+              const Icon(
+                Icons.chevron_right,
+                size: AppSizes.iconMd,
+                color: AppColors.textSecondary,
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

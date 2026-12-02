@@ -1,8 +1,18 @@
 import 'package:flutter/material.dart';
 
+import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_tokens.dart';
+import '../../../../app/theme/app_typography.dart';
 import '../../../../core/di/service_locator.dart';
+import '../../../../core/widgets/bd_buttons.dart';
+import '../../../../core/widgets/bd_cards.dart';
+import '../../../../core/widgets/bd_feedback.dart';
+import '../../../../core/widgets/bd_navigation.dart';
+import '../../../../core/widgets/bd_status_badge.dart';
+import '../../../auth/presentation/state/auth_controller.dart';
 import '../../../auth/presentation/state/current_identity.dart';
 import '../../../auth/presentation/widgets/role_access_gate.dart';
+import '../../../auth/presentation/widgets/role_bottom_bar.dart';
 import '../../../users/domain/entities/identity_contract.dart';
 import '../../../users/domain/entities/role.dart';
 import '../../domain/entities/event_service.dart';
@@ -93,197 +103,188 @@ class _ListadoServiciosPageState extends State<ListadoServiciosPage> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     final identity = currentIdentity();
+    final session = sl.isRegistered<AuthController>()
+        ? sl.get<AuthController>().session
+        : null;
+    final showProviderBottomBar =
+        session != null && session.user.isEventProvider;
     final canPublish =
         identity?.rbacRole == Role.eventProvider ||
         (identity == null && widget.controller != null);
 
     return Scaffold(
-      backgroundColor: colorScheme.surfaceContainerLowest,
-      appBar: AppBar(
-        title: const Text('Servicios para Eventos'),
-        centerTitle: true,
-        backgroundColor: colorScheme.primary,
-        foregroundColor: colorScheme.onPrimary,
-        elevation: 0,
-        actions: [
+      backgroundColor: AppColors.background,
+      appBar: BdTopBar(
+        eyebrow: 'SERVICE-01 · EVENTOS',
+        title: 'Servicios para Eventos',
+        extraActions: [
           IconButton(
-            icon: const Icon(Icons.history),
+            icon: const Icon(Icons.history, size: AppSizes.iconMd),
             tooltip: 'Mis Consultas de Eventos',
             onPressed: () => _navigateToMisConsultas(identity),
           ),
           if (canPublish)
             IconButton(
-              icon: const Icon(Icons.add_circle_outline),
+              icon: const Icon(Icons.add_circle_outline, size: AppSizes.iconMd),
               tooltip: 'Publicar Ficha',
               onPressed: _navigateToPublish,
             ),
         ],
       ),
-      body: Column(
-        children: [
-          // ── Barra de Búsqueda ─────────────────────────────────────────────
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: TextField(
-              controller: _searchController,
-              decoration: InputDecoration(
-                hintText: 'Buscar proveedor o servicio...',
-                prefixIcon: const Icon(Icons.search, size: 20),
-                suffixIcon: _searchController.text.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear, size: 18),
-                        onPressed: () {
-                          _searchController.clear();
-                          _controller.setSearchQuery('');
-                        },
-                      )
-                    : null,
-                contentPadding: const EdgeInsets.symmetric(
-                  vertical: 0,
-                  horizontal: 16,
-                ),
-                filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(24),
-                  borderSide: BorderSide(color: Colors.grey.shade300),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(24),
-                  borderSide: BorderSide(color: Colors.grey.shade300),
-                ),
-              ),
-              onChanged: (val) => _controller.setSearchQuery(val),
-            ),
-          ),
-
-          // ── Selector de Categorías (Chips) ────────────────────────────────
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Row(
-              children: [
-                FilterChip(
-                  label: const Text('Todos'),
-                  selected: _controller.selectedType == null,
-                  onSelected: (_) => _controller.filterByType(null),
-                ),
-                const SizedBox(width: 8),
-                ...EventServiceType.values.map((type) {
-                  final isSelected = _controller.selectedType == type;
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8.0),
-                    child: FilterChip(
-                      label: Text(_typeLabel(type)),
-                      selected: isSelected,
-                      onSelected: (_) => _controller.filterByType(type),
-                    ),
-                  );
-                }),
-              ],
-            ),
-          ),
-
-          // ── Estado de Carga o Error ───────────────────────────────────────
-          if (_controller.isLoading)
-            const Expanded(
-              child: Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    CircularProgressIndicator(),
-                    SizedBox(height: 12),
-                    Text('Consultando fichas de eventos...'),
-                  ],
-                ),
-              ),
+      bottomNavigationBar: showProviderBottomBar
+          ? RoleBottomBar(
+              session: session,
+              currentTab: RoleNavTab.exploreOrCatalog,
             )
-          else if (_controller.errorMessage != null)
-            Expanded(
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24.0),
+          : null,
+      body: SafeArea(
+        child: Column(
+          children: [
+            // ── Barra de Búsqueda ───────────────────────────────────────────
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.lg,
+                AppSpacing.md,
+                AppSpacing.lg,
+                AppSpacing.sm,
+              ),
+              child: TextField(
+                controller: _searchController,
+                decoration: InputDecoration(
+                  hintText: 'Buscar proveedor o servicio...',
+                  prefixIcon: const Icon(Icons.search, size: 20),
+                  suffixIcon: _searchController.text.isNotEmpty
+                      ? IconButton(
+                          icon: const Icon(Icons.clear, size: 18),
+                          onPressed: () {
+                            _searchController.clear();
+                            _controller.setSearchQuery('');
+                          },
+                        )
+                      : null,
+                ),
+                onChanged: (val) => _controller.setSearchQuery(val),
+              ),
+            ),
+
+            // ── Selector de Categorías (Chips) ──────────────────────────────
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppSpacing.lg,
+                vertical: AppSpacing.xs,
+              ),
+              child: Row(
+                children: [
+                  FilterChip(
+                    label: const Text('Todos'),
+                    selected: _controller.selectedType == null,
+                    onSelected: (_) => _controller.filterByType(null),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  ...EventServiceType.values.map((type) {
+                    final isSelected = _controller.selectedType == type;
+                    return Padding(
+                      padding: const EdgeInsets.only(right: AppSpacing.sm),
+                      child: FilterChip(
+                        label: Text(_typeLabel(type)),
+                        selected: isSelected,
+                        onSelected: (_) => _controller.filterByType(type),
+                      ),
+                    );
+                  }),
+                ],
+              ),
+            ),
+
+            // ── Estado de Carga o Error ─────────────────────────────────────
+            if (_controller.isLoading)
+              Expanded(
+                child: Center(
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(
-                        Icons.error_outline,
-                        size: 48,
-                        color: Colors.red,
-                      ),
-                      const SizedBox(height: 12),
+                      const CircularProgressIndicator(color: AppColors.primary),
+                      const SizedBox(height: AppSpacing.md),
                       Text(
-                        _controller.errorMessage!,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: Colors.red),
-                      ),
-                      const SizedBox(height: 16),
-                      ElevatedButton.icon(
-                        onPressed: () => _controller.loadFichas(),
-                        icon: const Icon(Icons.refresh),
-                        label: const Text('Reintentar'),
+                        'Consultando fichas de eventos...',
+                        style: AppTypography.body,
                       ),
                     ],
                   ),
                 ),
-              ),
-            )
-          else if (_controller.filteredFichas.isEmpty)
-            Expanded(
-              child: Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      Icons.event_busy,
-                      size: 56,
-                      color: Colors.grey.shade400,
+              )
+            else if (_controller.errorMessage != null)
+              Expanded(
+                child: Center(
+                  child: Padding(
+                    padding: AppSpacing.screenPadding,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 420),
+                      child: BdFeedbackBanner(
+                        tone: BdFeedbackTone.error,
+                        message: _controller.errorMessage!,
+                        action: BdPrimaryButton(
+                          onPressed: () => _controller.loadFichas(),
+                          icon: Icons.refresh,
+                          label: 'Reintentar',
+                          fullWidth: false,
+                        ),
+                      ),
                     ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'No se encontraron fichas para este criterio',
-                      style: TextStyle(fontSize: 15, color: Colors.grey),
-                    ),
-                    const SizedBox(height: 8),
-                    TextButton.icon(
-                      onPressed: () {
+                  ),
+                ),
+              )
+            else if (_controller.filteredFichas.isEmpty)
+              Expanded(
+                child: Center(
+                  child: SingleChildScrollView(
+                    padding: AppSpacing.screenPadding,
+                    child: BdEmptyState(
+                      icon: Icons.event_busy,
+                      title: 'Sin resultados',
+                      message: 'No se encontraron fichas para este criterio',
+                      actionLabel: 'Limpiar filtros',
+                      onAction: () {
                         _searchController.clear();
                         _controller.setSearchQuery('');
                         _controller.filterByType(null);
                       },
-                      icon: const Icon(Icons.clear_all),
-                      label: const Text('Limpiar filtros'),
                     ),
-                  ],
+                  ),
+                ),
+              )
+            else
+              // ── Lista de Fichas Básicas ───────────────────────────────────
+              Expanded(
+                child: ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.lg,
+                    AppSpacing.sm,
+                    AppSpacing.lg,
+                    88,
+                  ),
+                  itemCount: _controller.filteredFichas.length,
+                  itemBuilder: (context, index) {
+                    final ficha = _controller.filteredFichas[index];
+                    return _FichaCard(
+                      ficha: ficha,
+                      onTap: () => _navigateToDetail(ficha),
+                    );
+                  },
                 ),
               ),
-            )
-          else
-            // ── Lista de Fichas Básicas ─────────────────────────────────────
-            Expanded(
-              child: ListView.builder(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 80),
-                itemCount: _controller.filteredFichas.length,
-                itemBuilder: (context, index) {
-                  final ficha = _controller.filteredFichas[index];
-                  return _FichaCard(
-                    ficha: ficha,
-                    onTap: () => _navigateToDetail(ficha),
-                  );
-                },
-              ),
-            ),
-        ],
+          ],
+        ),
       ),
       floatingActionButton: canPublish
           ? FloatingActionButton.extended(
               onPressed: _navigateToPublish,
               icon: const Icon(Icons.add),
               label: const Text('Publicar servicio'),
-              backgroundColor: colorScheme.primary,
-              foregroundColor: colorScheme.onPrimary,
+              backgroundColor: AppColors.primary,
+              foregroundColor: AppColors.onPrimary,
             )
           : null,
     );
@@ -364,83 +365,64 @@ class _FichaCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     final icon = _icons[ficha.serviceType] ?? Icons.miscellaneous_services;
 
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      elevation: 2,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Icon badge
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: colorScheme.primaryContainer,
-                  borderRadius: BorderRadius.circular(12),
+    return BdCard(
+      margin: const EdgeInsets.only(bottom: AppSpacing.md),
+      onTap: onTap,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Icon badge
+          Container(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            decoration: BoxDecoration(
+              color: AppColors.primarySoft,
+              borderRadius: AppRadius.fieldBorder,
+            ),
+            child: Icon(icon, color: AppColors.primary, size: 28),
+          ),
+          const SizedBox(width: AppSpacing.md),
+          // Content
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(ficha.title, style: AppTypography.subtitle),
+                const SizedBox(height: AppSpacing.xs),
+                Text(
+                  ficha.description,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppTypography.helper,
                 ),
-                child: Icon(icon, color: colorScheme.primary, size: 28),
-              ),
-              const SizedBox(width: 14),
-              // Content
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                const SizedBox(height: AppSpacing.sm),
+                Wrap(
+                  spacing: AppSpacing.sm,
+                  runSpacing: AppSpacing.xs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    Text(
-                      ficha.title,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
+                    _InfoChip(
+                      icon: Icons.location_on,
+                      label: ficha.locationLabel,
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      ficha.description,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: [
-                        _InfoChip(
-                          icon: Icons.location_on,
-                          label: ficha.locationLabel,
-                        ),
-                        _InfoChip(
-                          icon: Icons.attach_money,
-                          label: '\$${ficha.estimatedPrice.toStringAsFixed(0)}',
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed: onTap,
-                        icon: const Icon(Icons.visibility_outlined, size: 16),
-                        label: const Text('Consultar ficha'),
-                      ),
+                    BdStatusBadge(
+                      label: '\$${ficha.estimatedPrice.toStringAsFixed(0)} USD',
+                      tone: BdStatusTone.pending,
+                      compact: true,
                     ),
                   ],
                 ),
-              ),
-            ],
+                const SizedBox(height: AppSpacing.md),
+                BdSecondaryButton(
+                  onPressed: onTap,
+                  icon: Icons.visibility_outlined,
+                  label: 'Consultar ficha',
+                ),
+              ],
+            ),
           ),
-        ),
+        ],
       ),
     );
   }

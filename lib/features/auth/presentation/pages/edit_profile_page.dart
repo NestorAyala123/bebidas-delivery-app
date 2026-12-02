@@ -1,6 +1,15 @@
 import 'package:flutter/material.dart';
 
+import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_tokens.dart';
+import '../../../../app/theme/app_typography.dart';
 import '../../../../core/di/service_locator.dart';
+import '../../../../core/widgets/bd_avatar.dart';
+import '../../../../core/widgets/bd_buttons.dart';
+import '../../../../core/widgets/bd_cards.dart';
+import '../../../../core/widgets/bd_feedback.dart';
+import '../../../../core/widgets/bd_navigation.dart';
+import '../../../../core/widgets/bd_text_field.dart';
 import '../../../users/application/dtos/profile_dtos.dart';
 import '../../../users/application/use_cases/update_profile_use_case.dart';
 import '../state/auth_controller.dart';
@@ -20,6 +29,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
   late final TextEditingController _name;
   late final TextEditingController _phone;
   bool _saving = false;
+  String? _errorMessage;
 
   @override
   void initState() {
@@ -39,10 +49,17 @@ class _EditProfilePageState extends State<EditProfilePage> {
   Future<void> _save() async {
     final requester = _auth.identity;
     if (requester == null || !_formKey.currentState!.validate()) return;
-    setState(() => _saving = true);
+    setState(() {
+      _saving = true;
+      _errorMessage = null;
+    });
+    final normalizedPhone = _phone.text.replaceAll(RegExp(r'\s+'), '');
     final result = await sl.get<UpdateProfileUseCase>()(
       requester.id,
-      UpdateProfileRequest(displayName: _name.text, phoneNumber: _phone.text),
+      UpdateProfileRequest(
+        displayName: _name.text,
+        phoneNumber: normalizedPhone,
+      ),
       requester: requester,
     );
     if (!mounted) return;
@@ -52,118 +69,123 @@ class _EditProfilePageState extends State<EditProfilePage> {
         _auth.refreshProfile(identity);
         Navigator.pop(context, true);
       },
-      onFailure: (failure) =>
-          ScaffoldMessenger.of(context)
-              .showSnackBar(SnackBar(content: Text(failure.message))),
+      onFailure: (failure) {
+        setState(() => _errorMessage = failure.message);
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(failure.message)));
+      },
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final user = _auth.session?.user;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Editar perfil')),
-      body: Center(
+      backgroundColor: AppColors.background,
+      appBar: const BdTopBar(
+        eyebrow: 'AUTH-04 · BEBIDAS DELIVERY',
+        title: 'Editar perfil',
+      ),
+      body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 520),
-            child: Card(
-              child: Padding(
-                padding: const EdgeInsets.all(28),
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
+          padding: AppSpacing.screenPadding,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 500),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
                     children: [
-                      CircleAvatar(
-                        radius: 32,
-                        backgroundColor: colors.primaryContainer,
-                        foregroundColor: colors.onPrimaryContainer,
-                        child: const Icon(
-                          Icons.manage_accounts_outlined,
-                          size: 32,
-                        ),
+                      BdAvatar(
+                        name: user?.name ?? 'Mi cuenta',
+                        size: AppSizes.avatarMd,
                       ),
-                      const SizedBox(height: 16),
-                      Text(
-                        'Mantén tus datos al día',
-                        style: theme.textTheme.headlineSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        'Actualiza la información que se muestra en tu perfil.',
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 26),
-                      TextFormField(
-                        key: const Key('edit-profile-name'),
-                        controller: _name,
-                        textCapitalization: TextCapitalization.words,
-                        textInputAction: TextInputAction.next,
-                        maxLength: UpdateProfileUseCase.maxNameLength,
-                        decoration: const InputDecoration(
-                          labelText: 'Nombre',
-                          prefixIcon: Icon(Icons.badge_outlined),
-                        ),
-                        validator: (value) {
-                          final length = value?.trim().length ?? 0;
-                          if (length < UpdateProfileUseCase.minNameLength) {
-                            return 'El nombre debe tener al menos 2 caracteres';
-                          }
-                          if (length > UpdateProfileUseCase.maxNameLength) {
-                            return 'El nombre es demasiado largo';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 12),
-                      TextFormField(
-                        key: const Key('edit-profile-phone'),
-                        controller: _phone,
-                        keyboardType: TextInputType.phone,
-                        textInputAction: TextInputAction.done,
-                        maxLength: 16,
-                        decoration: const InputDecoration(
-                          labelText: 'Teléfono (opcional)',
-                          hintText: '+593991112233',
-                          prefixIcon: Icon(Icons.phone_outlined),
-                          helperText: 'Entre 7 y 15 dígitos.',
-                        ),
-                        validator: (value) {
-                          final phone = value?.trim() ?? '';
-                          if (phone.isEmpty) return null;
-                          return RegExp(r'^\+?[0-9]{7,15}$').hasMatch(phone)
-                              ? null
-                              : 'Usa de 7 a 15 dígitos';
-                        },
-                      ),
-                      const SizedBox(height: 18),
-                      FilledButton.icon(
-                        onPressed: _saving ? null : _save,
-                        icon: _saving
-                            ? const SizedBox.square(
-                                dimension: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              )
-                            : const Icon(Icons.save_outlined),
-                        label: Text(
-                          _saving ? 'Guardando...' : 'Guardar cambios',
+                      const SizedBox(width: AppSpacing.md),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Mantén tus datos al día',
+                              style: AppTypography.title,
+                            ),
+                            Text(
+                              'Actualiza la información que se muestra en tu perfil.',
+                              style: AppTypography.helper,
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
-                ),
+                  const SizedBox(height: AppSpacing.lg),
+                  BdCard(
+                    child: Form(
+                      key: _formKey,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          BdTextField(
+                            fieldKey: const Key('edit-profile-name'),
+                            controller: _name,
+                            label: 'Nombre',
+                            textCapitalization: TextCapitalization.words,
+                            textInputAction: TextInputAction.next,
+                            maxLength: UpdateProfileUseCase.maxNameLength,
+                            prefixIcon: Icons.badge_outlined,
+                            validator: (value) {
+                              final length = value?.trim().length ?? 0;
+                              if (length < UpdateProfileUseCase.minNameLength) {
+                                return 'El nombre debe tener al menos 2 caracteres';
+                              }
+                              if (length > UpdateProfileUseCase.maxNameLength) {
+                                return 'El nombre es demasiado largo';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          BdTextField(
+                            fieldKey: const Key('edit-profile-phone'),
+                            controller: _phone,
+                            label: 'Teléfono (opcional)',
+                            hintText: '+593 99 111 2233',
+                            helperText: 'Entre 7 y 15 dígitos.',
+                            keyboardType: TextInputType.phone,
+                            textInputAction: TextInputAction.done,
+                            maxLength: 18,
+                            prefixIcon: Icons.phone_outlined,
+                            onFieldSubmitted: (_) => _save(),
+                            validator: (value) {
+                              final phone =
+                                  value?.replaceAll(RegExp(r'\s+'), '') ?? '';
+                              if (phone.isEmpty) return null;
+                              return RegExp(r'^\+?[0-9]{7,15}$').hasMatch(phone)
+                                  ? null
+                                  : 'Usa de 7 a 15 dígitos';
+                            },
+                          ),
+                          if (_errorMessage != null) ...[
+                            const SizedBox(height: AppSpacing.md),
+                            BdFeedbackBanner(
+                              message: _errorMessage!,
+                              tone: BdFeedbackTone.error,
+                            ),
+                          ],
+                          const SizedBox(height: AppSpacing.lg),
+                          BdPrimaryButton(
+                            label: _saving ? 'Guardando...' : 'Guardar cambios',
+                            icon: Icons.save_outlined,
+                            isLoading: _saving,
+                            onPressed: _save,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),

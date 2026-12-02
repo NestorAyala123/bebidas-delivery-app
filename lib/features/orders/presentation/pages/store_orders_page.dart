@@ -1,10 +1,19 @@
 import 'package:flutter/material.dart';
 
+import '../../../../app/theme/app_colors.dart';
+import '../../../../app/theme/app_tokens.dart';
 import '../../../../core/di/service_locator.dart';
-import '../../../chat/presentation/widgets/chat_inbox_button.dart';
 import '../../../../core/errors/failures.dart';
 import '../../../../core/result/result.dart';
+import '../../../../core/widgets/bd_buttons.dart';
+import '../../../../core/widgets/bd_feedback.dart';
+import '../../../../core/widgets/bd_navigation.dart';
 import '../../../auth/domain/entities/user_session.dart';
+import '../../../auth/presentation/widgets/role_bottom_bar.dart';
+import '../../../chat/presentation/widgets/chat_inbox_button.dart';
+import '../../../delivery/presentation/routes/delivery_routes.dart';
+import '../../../stores/domain/entities/store.dart';
+import '../../../stores/domain/repositories/store_repository.dart';
 import '../../application/use_cases/confirm_order_use_case.dart';
 import '../../application/use_cases/get_store_orders_use_case.dart';
 import '../../application/use_cases/reject_order_use_case.dart';
@@ -12,7 +21,9 @@ import '../../application/use_cases/update_order_status_use_case.dart';
 import '../../domain/entities/order.dart';
 import '../../domain/entities/order_delivery_method.dart';
 import '../../domain/entities/order_status.dart';
+import '../widgets/store_order_detail_card.dart';
 
+/// Gestión de pedidos recibidos por el comercio (`STORE-04`).
 class StoreOrdersPage extends StatefulWidget {
   final UserSession session;
   final GetStoreOrdersUseCase? getStoreOrdersUseCase;
@@ -35,7 +46,7 @@ class StoreOrdersPage extends StatefulWidget {
 
 class _StoreOrdersPageState extends State<StoreOrdersPage> {
   bool _loading = true;
-  List<Order> _orders = [];
+  List<Order> _orders = const [];
   String? _error;
   String? _workingOrderId;
 
@@ -59,8 +70,34 @@ class _StoreOrdersPageState extends State<StoreOrdersPage> {
       _loading = true;
       _error = null;
     });
-    final result = await _getOrders(widget.session.userId);
+
+    var result = await _getOrders(widget.session.userId);
     if (!mounted) return;
+
+    // En sesión demo de comercio (`seed-store`), los pedidos semilla pertenecen
+    // al comercio activo en StoreRepository (p. ej. `store-001`). Si no hay
+    // override de prueba y la búsqueda por sesión viene vacía, consultamos
+    // también el comercio registrado para mostrar pedidos reales en vivo.
+    if (widget.getStoreOrdersUseCase == null &&
+        result is Success<List<Order>, Failure> &&
+        result.data.isEmpty &&
+        sl.isRegistered<StoreRepository>()) {
+      final storesRes = await sl.get<StoreRepository>().getStores();
+      final stores = storesRes.dataOrNull ?? const <Store>[];
+      if (stores.isNotEmpty) {
+        final store = stores.firstWhere(
+          (s) =>
+              s.ownerId == widget.session.userId ||
+              s.id == widget.session.userId,
+          orElse: () => stores.first,
+        );
+        if (store.id != widget.session.userId) {
+          result = await _getOrders(store.id);
+        }
+      }
+      if (!mounted) return;
+    }
+
     switch (result) {
       case Success(:final data):
         setState(() {
@@ -75,34 +112,12 @@ class _StoreOrdersPageState extends State<StoreOrdersPage> {
     }
   }
 
+  String _storeIdFor(Order order) => widget.getStoreOrdersUseCase == null
+      ? order.storeId
+      : widget.session.userId;
+
   Future<void> _reject(Order order) async {
-    final reasonController = TextEditingController();
-    final reason = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Rechazar pedido'),
-        content: TextField(
-          controller: reasonController,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Motivo del rechazo',
-            border: OutlineInputBorder(),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Volver'),
-          ),
-          FilledButton(
-            onPressed: () =>
-                Navigator.pop(context, reasonController.text.trim()),
-            child: const Text('Rechazar'),
-          ),
-        ],
-      ),
-    );
-    reasonController.dispose();
+    final reason = await showRejectOrderDialog(context);
     if (reason == null || !mounted) return;
     if (reason.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -116,7 +131,7 @@ class _StoreOrdersPageState extends State<StoreOrdersPage> {
       () => _rejectOrder(
         RejectOrderInput(
           orderId: order.id,
-          storeId: widget.session.userId,
+          storeId: _storeIdFor(order),
           reason: reason,
         ),
       ),
@@ -126,7 +141,7 @@ class _StoreOrdersPageState extends State<StoreOrdersPage> {
   Future<void> _confirm(Order order) => _runAction(
     order.id,
     () => _confirmOrder(
-      ConfirmOrderInput(orderId: order.id, storeId: widget.session.userId),
+      ConfirmOrderInput(orderId: order.id, storeId: _storeIdFor(order)),
     ),
   );
 
@@ -135,7 +150,7 @@ class _StoreOrdersPageState extends State<StoreOrdersPage> {
     () => _updateStatus(
       UpdateOrderStatusInput(
         orderId: order.id,
-        storeId: widget.session.userId,
+        storeId: _storeIdFor(order),
         status: status,
       ),
     ),
@@ -161,157 +176,171 @@ class _StoreOrdersPageState extends State<StoreOrdersPage> {
   @override
   Widget build(BuildContext context) {
     if (!widget.session.user.isStore) {
-      return Scaffold(
-        appBar: AppBar(title: const Text('Pedidos del comercio')),
-        body: const Center(
-          child: Text('Esta pantalla es solo para comercios.'),
+      return const Scaffold(
+        backgroundColor: AppColors.background,
+        appBar: BdTopBar(
+          eyebrow: 'STORE-04 · BEBIDAS DELIVERY',
+          title: 'Pedidos recibidos',
         ),
+        body: Center(child: Text('Esta pantalla es solo para comercios.')),
       );
     }
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Pedidos del comercio'),
-        actions: [
-          // Acceso al chat desde el comercio (módulo chat).
+      backgroundColor: AppColors.background,
+      appBar: BdTopBar(
+        eyebrow: 'STORE-04 · BEBIDAS DELIVERY',
+        title: 'Pedidos recibidos',
+        extraActions: [
           const ChatInboxButton(),
           IconButton(
             tooltip: 'Actualizar',
             onPressed: _loading ? null : _loadOrders,
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh, size: AppSizes.iconMd),
           ),
         ],
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : _error != null
-          ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(_error!),
-                  const SizedBox(height: 8),
-                  FilledButton(
-                    onPressed: _loadOrders,
-                    child: const Text('Reintentar'),
+      bottomNavigationBar: RoleBottomBar(
+        session: widget.session,
+        currentTab: RoleNavTab.ordersOrOffers,
+      ),
+      body: SafeArea(
+        child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : _error != null
+            ? Center(
+                child: Padding(
+                  padding: AppSpacing.screenPadding,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: BdFeedbackBanner(
+                      tone: BdFeedbackTone.error,
+                      message: _error!,
+                      action: BdPrimaryButton(
+                        label: 'Reintentar',
+                        fullWidth: false,
+                        onPressed: _loadOrders,
+                      ),
+                    ),
                   ),
-                ],
+                ),
+              )
+            : _orders.isEmpty
+            ? const BdEmptyState(
+                icon: Icons.receipt_long_outlined,
+                title: 'No hay pedidos para este comercio.',
+                message: 'Cuando un cliente confirme un pedido, aparecerá aquí para que puedas aceptarlo o rechazarlo.',
+              )
+            : RefreshIndicator(
+                onRefresh: _loadOrders,
+                child: SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: AppSpacing.screenPadding,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 620),
+                      child: StoreOrdersQueueView(
+                        orders: _orders,
+                        workingOrderId: _workingOrderId,
+                        actionsBuilder: _actions,
+                      ),
+                    ),
+                  ),
+                ),
               ),
-            )
-          : _orders.isEmpty
-          ? const Center(child: Text('No hay pedidos para este comercio.'))
-          : ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: _orders.length,
-              itemBuilder: (context, index) => _orderCard(_orders[index]),
-            ),
-    );
-  }
-
-  Widget _orderCard(Order order) {
-    final busy = _workingOrderId == order.id;
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Pedido #${order.id}',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 4),
-            Text('Estado: ${order.status.displayName}'),
-            Text('Modalidad: ${_methodLabel(order.deliveryMethod)}'),
-            Text('Pago: ${order.paymentMethod?.displayName ?? 'Efectivo'}'),
-            Text('Cliente: ${order.customerId}'),
-            Text('Dirección: ${order.deliveryAddress}'),
-            Text('Total: \$${order.total.toStringAsFixed(2)}'),
-            const Divider(),
-            ...order.items.map(
-              (item) => Text(
-                '${item.quantity} × ${item.productName} '
-                '(\$${item.frozenUnitPrice.toStringAsFixed(2)})',
-              ),
-            ),
-            const SizedBox(height: 12),
-            if (busy)
-              const Center(child: CircularProgressIndicator())
-            else
-              Wrap(spacing: 8, runSpacing: 4, children: _actions(order)),
-          ],
-        ),
       ),
     );
   }
 
   List<Widget> _actions(Order order) => switch (order.status) {
     OrderStatus.created => [
-      FilledButton(
+      BdPrimaryButton(
+        label: 'Aceptar pedido',
+        icon: Icons.check_outlined,
+        fullWidth: false,
         onPressed: () => _confirm(order),
-        child: const Text('Aceptar pedido'),
       ),
-      OutlinedButton(
+      BdSecondaryButton(
+        label: 'Rechazar',
+        icon: Icons.close_outlined,
+        foregroundColor: AppColors.error,
+        fullWidth: false,
         onPressed: () => _reject(order),
-        child: const Text('Rechazar'),
       ),
     ],
     OrderStatus.confirmed => [
-      FilledButton(
+      BdPrimaryButton(
+        label: 'Iniciar preparación',
+        icon: Icons.local_drink_outlined,
+        fullWidth: false,
         onPressed: () => _advance(order, OrderStatus.preparing),
-        child: const Text('Iniciar preparación'),
       ),
+      if (order.deliveryMethod == OrderDeliveryMethod.externalDelivery)
+        BdSecondaryButton(
+          label: 'Ver ofertas de delivery',
+          icon: Icons.delivery_dining_outlined,
+          fullWidth: false,
+          onPressed: () => Navigator.pushNamed(context, DeliveryRoutes.offers),
+        ),
     ],
     OrderStatus.preparing => switch (order.deliveryMethod) {
       OrderDeliveryMethod.pickup => [
-        FilledButton(
+        BdPrimaryButton(
+          label: 'Listo para retirar',
+          icon: Icons.storefront_outlined,
+          fullWidth: false,
           onPressed: () => _advance(order, OrderStatus.readyForPickup),
-          child: const Text('Listo para retirar'),
         ),
       ],
       OrderDeliveryMethod.storeDelivery => [
-        FilledButton(
+        BdPrimaryButton(
+          label: 'Listo para entrega',
+          icon: Icons.delivery_dining_outlined,
+          fullWidth: false,
           onPressed: () => _advance(order, OrderStatus.readyForDelivery),
-          child: const Text('Listo para entrega'),
         ),
       ],
       OrderDeliveryMethod.externalDelivery => [
-        const Chip(label: Text('Despacho externo tras confirmación')),
+        const BdFeedbackBanner(
+          tone: BdFeedbackTone.info,
+          message: 'Despacho externo habilitado tras confirmación.',
+        ),
       ],
     },
     OrderStatus.readyForPickup => [
-      FilledButton(
+      BdPrimaryButton(
+        label: 'Registrar retiro',
+        icon: Icons.inventory_2_outlined,
+        fullWidth: false,
         onPressed: () => _advance(order, OrderStatus.pickedUp),
-        child: const Text('Registrar retiro'),
       ),
     ],
     OrderStatus.pickedUp => [
-      FilledButton(
+      BdPrimaryButton(
+        label: 'Finalizar pedido',
+        icon: Icons.check_circle_outline,
+        fullWidth: false,
         onPressed: () => _advance(order, OrderStatus.delivered),
-        child: const Text('Finalizar pedido'),
       ),
     ],
     OrderStatus.readyForDelivery => [
-      FilledButton(
+      BdPrimaryButton(
+        label: 'Iniciar entrega',
+        icon: Icons.local_shipping_outlined,
+        fullWidth: false,
         onPressed: () => _advance(order, OrderStatus.inDelivery),
-        child: const Text('Iniciar entrega'),
       ),
     ],
     OrderStatus.inDelivery
         when order.deliveryMethod == OrderDeliveryMethod.storeDelivery =>
       [
-        FilledButton(
+        BdPrimaryButton(
+          label: 'Marcar entregado',
+          icon: Icons.check_circle_outline,
+          fullWidth: false,
           onPressed: () => _advance(order, OrderStatus.delivered),
-          child: const Text('Marcar entregado'),
         ),
       ],
     _ => const [],
-  };
-
-  String _methodLabel(OrderDeliveryMethod method) => switch (method) {
-    OrderDeliveryMethod.pickup => 'Retiro en el local',
-    OrderDeliveryMethod.storeDelivery => 'Delivery propio',
-    OrderDeliveryMethod.externalDelivery => 'Repartidor externo',
   };
 }
