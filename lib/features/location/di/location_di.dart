@@ -1,4 +1,6 @@
+import '../../../../core/config/supabase_config.dart';
 import '../../../../core/di/service_locator.dart';
+import '../../stores/domain/repositories/store_repository.dart';
 import '../domain/repositories/location_repository.dart';
 import '../domain/usecases/calcular_distancia_entrega_use_case.dart';
 import '../domain/usecases/obtener_comercios_cercanos_use_case.dart';
@@ -14,7 +16,13 @@ class LocationDi implements FeatureDiModule {
     // 1. Repositorio de Infraestructura (Geolocator)
     if (!locator.isRegistered<LocationRepository>()) {
       locator.registerLazySingleton<LocationRepository>(
-        () => GeolocatorLocationRepository(),
+        () => GeolocatorLocationRepository(
+          storeRepository:
+              (SupabaseConfig.isConfigured &&
+                  locator.isRegistered<StoreRepository>())
+              ? locator.get<StoreRepository>()
+              : null,
+        ),
       );
     }
 

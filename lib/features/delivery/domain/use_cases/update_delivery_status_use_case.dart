@@ -74,6 +74,7 @@ class UpdateDeliveryStatusUseCase {
       final isAuthorizedToCancel =
           requesterIdentity.id == request.customerId ||
           requesterIdentity.id == request.storeId ||
+          requesterIdentity.rbacRole == Role.store ||
           (request.assignedDriverId != null &&
               requesterIdentity.id == request.assignedDriverId);
 

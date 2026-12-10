@@ -3,6 +3,7 @@ import '../../../../core/config/supabase_initializer.dart';
 import '../../../../core/di/service_locator.dart';
 import '../../ratings/domain/repositories/rating_repository.dart';
 import '../../ratings/infrastructure/repositories/mock_rating_repository.dart';
+import '../../ratings/infrastructure/repositories/supabase_rating_repository.dart';
 import '../domain/repositories/delivery_repository.dart';
 import '../domain/use_cases/accept_delivery_offer_use_case.dart';
 import '../domain/use_cases/get_delivery_history_use_case.dart';
@@ -77,9 +78,12 @@ class DeliveryDi implements FeatureDiModule {
     }
 
     if (!locator.isRegistered<RatingRepository>()) {
-      locator.registerLazySingleton<RatingRepository>(
-        () => MockRatingRepository(),
-      );
+      locator.registerLazySingleton<RatingRepository>(() {
+        if (SupabaseConfig.isConfigured) {
+          return SupabaseRatingRepository(SupabaseInitializer.client);
+        }
+        return MockRatingRepository();
+      });
     }
 
     if (!locator.isRegistered<RegisterDeliveryRatingUseCase>()) {

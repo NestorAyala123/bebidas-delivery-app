@@ -18,6 +18,7 @@ import '../../../delivery/presentation/routes/delivery_routes.dart';
 import '../../../location/domain/entities/delivery_destination.dart';
 import '../../../location/presentation/routes/location_routes.dart';
 import '../../../notifications/presentation/routes/notifications_routes.dart';
+import '../../../cart/application/use_cases/clear_cart_use_case.dart';
 import '../../../users/domain/entities/app_user.dart';
 import '../../../users/domain/entities/identity_contract.dart';
 import '../../../users/domain/validators/age_validator.dart';
@@ -480,6 +481,9 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> _logout(BuildContext context, AuthController controller) async {
+    if (sl.isRegistered<ClearCartUseCase>()) {
+      await sl.get<ClearCartUseCase>()();
+    }
     await controller.logout();
     if (context.mounted) {
       Navigator.pushNamedAndRemoveUntil(

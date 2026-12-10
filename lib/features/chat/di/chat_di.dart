@@ -1,3 +1,5 @@
+import '../../../../core/config/supabase_config.dart';
+import '../../../../core/config/supabase_initializer.dart';
 import '../../../../core/di/service_locator.dart';
 import '../../event_services/domain/repositories/ficha_servicio_repository.dart';
 import '../../stores/domain/repositories/store_repository.dart';
@@ -17,6 +19,7 @@ import '../domain/usecases/marcar_conversacion_leida_use_case.dart';
 import '../domain/usecases/obtener_conversaciones_use_case.dart';
 import '../infrastructure/catalog_chat_counterpart_directory.dart';
 import '../infrastructure/repositories/in_memory_chat_repository.dart';
+import '../infrastructure/repositories/supabase_chat_repository.dart';
 import '../presentation/chat_controller_factory.dart';
 import '../presentation/controllers/chat_controller.dart';
 
@@ -25,9 +28,12 @@ class ChatDi implements FeatureDiModule {
   @override
   void registerDependencies(ServiceLocator locator) {
     if (!locator.isRegistered<ChatRepository>()) {
-      locator.registerLazySingleton<ChatRepository>(
-        () => InMemoryChatRepository(),
-      );
+      locator.registerLazySingleton<ChatRepository>(() {
+        if (SupabaseConfig.isConfigured) {
+          return SupabaseChatRepository(SupabaseInitializer.client);
+        }
+        return InMemoryChatRepository();
+      });
     }
 
     // Resolved on first use, so StoresProductsDi / EventServicesDi may be
@@ -37,7 +43,9 @@ class ChatDi implements FeatureDiModule {
         () => CatalogChatCounterpartDirectory(
           stores: locator.get<StoreRepository>(),
           services: locator.get<FichaServicioRepository>(),
-          demoLinks: DemoChatLinks.all,
+          demoLinks: SupabaseConfig.isConfigured
+              ? const {}
+              : DemoChatLinks.all,
         ),
       );
     }

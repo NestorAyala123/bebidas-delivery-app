@@ -1,7 +1,12 @@
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../../../core/errors/failures.dart';
 import '../../domain/entities/delivery_mode.dart';
 import '../../domain/entities/delivery_offer.dart';
 import '../../domain/entities/delivery_request.dart';
 import '../../domain/entities/delivery_status.dart';
+import '../../domain/entities/driver.dart';
+import '../../domain/entities/driver_status.dart';
 import '../../domain/entities/offer_status.dart';
 
 /// Convierte entre el JSON de Supabase y las entidades del dominio Delivery.
@@ -38,11 +43,12 @@ class DeliveryMapper {
       status: _parseDeliveryStatus(
         json['status'] as String? ?? 'pending_offer',
       ),
-      initialCustomerOffer: (json['initial_customer_offer'] as num?)
-          ?.toDouble(),
       isOrderConfirmedByStore: true, // si existe en BD, el comercio ya confirmó
       assignedDriverId: json['assigned_driver_id'] as String?,
       agreedFareInCents: json['agreed_fare_cents'] as int?,
+      initialCustomerOffer: json['initial_customer_offer'] != null
+          ? _parseDouble(json['initial_customer_offer'])
+          : null,
       createdAt: _parseTimestamp(json['created_at']),
     );
   }
@@ -93,6 +99,68 @@ class DeliveryMapper {
     if (comment != null && comment.trim().isNotEmpty) 'comment': comment.trim(),
     if (expiresAt != null) 'expires_at': expiresAt.toUtc().toIso8601String(),
   };
+
+  // ── get_registered_drivers() → Driver ────────────────────────────────────
+
+  static Driver driverFromRpcJson(Map<String, dynamic> json) {
+    return Driver(
+      id: json['id'] as String,
+      name: (json['name'] as String?)?.trim().isNotEmpty == true
+          ? (json['name'] as String).trim()
+          : 'Repartidor',
+      status: parseDriverStatus(json['driver_status'] as String? ?? 'offline'),
+      createdAt: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+    );
+  }
+
+  static DriverStatus parseDriverStatus(String raw) => switch (raw) {
+    'available' => DriverStatus.available,
+    'busy' => DriverStatus.busy,
+    _ => DriverStatus.offline,
+  };
+
+  /// Mapea errores de funciones RPC de `delivery`, `delivery_offers` y `orders`.
+  static Failure mapRpcError(PostgrestException e) {
+    final msg = e.message.toLowerCase();
+    if (msg.contains('unauthenticated')) {
+      return const UnauthorizedFailure('Se requiere autenticación.');
+    }
+    if (msg.contains('unauthorized')) {
+      return UnauthorizedFailure(e.message);
+    }
+    if (msg.contains('offer_not_found') ||
+        msg.contains('request_not_found') ||
+        msg.contains('order_not_found')) {
+      return NotFoundFailure(e.message);
+    }
+    if (msg.contains('invalid_offer') || msg.contains('invalid_status')) {
+      return ValidationFailure(e.message);
+    }
+    if (msg.contains('already_assigned') ||
+        msg.contains('offer_not_pending') ||
+        msg.contains('offer_expired') ||
+        msg.contains('invalid_request_status') ||
+        msg.contains('invalid_order_status') ||
+        msg.contains('invalid_transition') ||
+        msg.contains('driver_busy') ||
+        msg.contains('driver_unavailable') ||
+        msg.contains('state_mismatch') ||
+        msg.contains('integrity_error') ||
+        msg.contains('immutable_field') ||
+        msg.contains('use_confirm_dispatch') ||
+        msg.contains('delivery_request_required') ||
+        msg.contains('invalid_delivery_method') ||
+        msg.contains('missing_rejection_reason')) {
+      return BusinessRuleFailure(e.message);
+    }
+    return switch (e.code) {
+      'PGRST116' => const NotFoundFailure('Recurso no encontrado.'),
+      '42501' => UnauthorizedFailure(e.message),
+      '23505' => BusinessRuleFailure(e.message),
+      '23514' => ValidationFailure(e.message),
+      _ => ServerFailure(e.message),
+    };
+  }
 
   // ── Parsers de ENUMs ──────────────────────────────────────────────────────
 

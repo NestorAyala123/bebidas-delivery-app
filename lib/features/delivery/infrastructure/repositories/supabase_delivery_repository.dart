@@ -146,11 +146,12 @@ class SupabaseDeliveryRepository implements DeliveryRepository {
     String storeId,
   ) async {
     try {
-      final data = await _client
-          .from(_tableRequests)
-          .select()
-          .eq('store_id', storeId)
-          .order('created_at', ascending: false);
+      final currentUserId = _client.auth.currentUser?.id;
+      var query = _client.from(_tableRequests).select();
+      if (currentUserId == null || storeId != currentUserId) {
+        query = query.eq('store_id', storeId);
+      }
+      final data = await query.order('created_at', ascending: false);
       return Success(_mapRequestList(data));
     } on PostgrestException catch (e) {
       return FailureResult(_mapError(e));
@@ -324,15 +325,26 @@ class SupabaseDeliveryRepository implements DeliveryRepository {
     required Role requesterRole,
     DateTime? respondedAt,
   }) async {
-    // No existe RPC para rechazar una oferta individual desde el cliente/comercio.
-    // accept_delivery_offer descarta automáticamente las demás ofertas al aceptar.
-    // Rechazo explícito no tiene soporte SQL en las migraciones actuales.
-    return const FailureResult(
-      BusinessRuleFailure(
-        'El rechazo explícito de una oferta no tiene soporte en el backend actual. '
-        'Las ofertas no aceptadas se descartan automáticamente al aceptar otra.',
-      ),
-    );
+    try {
+      final data = await _client.rpc(
+        'reject_delivery_offer',
+        params: {'p_offer_id': offerId},
+      );
+      if (data == null) {
+        return const FailureResult(
+          ServerFailure('reject_delivery_offer no devolvió datos.'),
+        );
+      }
+      return Success(
+        DeliveryMapper.offerFromJson(data as Map<String, dynamic>),
+      );
+    } on PostgrestException catch (e) {
+      return FailureResult(_mapRpcError(e));
+    } on SocketException {
+      return const FailureResult(NetworkFailure());
+    } catch (e) {
+      return FailureResult(ServerFailure(e.toString()));
+    }
   }
 
   // ── Actualizar estado de entrega ──────────────────────────────────────────
@@ -342,16 +354,69 @@ class SupabaseDeliveryRepository implements DeliveryRepository {
     String id,
     DeliveryStatus status,
   ) async {
+    if (status == DeliveryStatus.cancelled) {
+      final cancelResult = await cancelDeliveryRequest(id);
+      return cancelResult.isSuccess
+          ? const Success(null)
+          : FailureResult(cancelResult.failureOrNull!);
+    }
+
     // RLS: repartidor asignado puede actualizar a arrived_at_store, picked_up,
     // on_the_way, delivered. El WITH CHECK de la política lo valida.
+    const allowedOperational = {
+      DeliveryStatus.arrivedAtStore,
+      DeliveryStatus.pickedUp,
+      DeliveryStatus.onTheWay,
+      DeliveryStatus.delivered,
+    };
+    if (!allowedOperational.contains(status)) {
+      return FailureResult(
+        BusinessRuleFailure(
+          'La transición a ${status.name} no está permitida por RLS desde el repartidor.',
+        ),
+      );
+    }
+
     try {
-      await _client
-          .from(_tableRequests)
-          .update(DeliveryMapper.requestToStatusJson(status))
-          .eq('id', id);
+      if (status == DeliveryStatus.delivered) {
+        final reqRow = await _client
+            .from(_tableRequests)
+            .select('order_id')
+            .eq('id', id)
+            .maybeSingle();
+        final orderId = reqRow?['order_id'] as String?;
+        if (orderId == null) {
+          return const FailureResult(
+            NotFoundFailure('Solicitud de entrega no encontrada.'),
+          );
+        }
+        // Finalización atómica (00012): update_order_status completa el pedido,
+        // marca delivery_requests como delivered y libera al repartidor en una
+        // única transacción PostgreSQL.
+        await _client.rpc(
+          'update_order_status',
+          params: {'p_order_id': orderId, 'p_status': 'delivered'},
+        );
+      } else {
+        final updated = await _client
+            .from(_tableRequests)
+            .update(DeliveryMapper.requestToStatusJson(status))
+            .eq('id', id)
+            .select('order_id')
+            .maybeSingle();
+        if (status == DeliveryStatus.onTheWay) {
+          final orderId = updated?['order_id'] as String?;
+          if (orderId != null) {
+            await _client.rpc(
+              'update_order_status',
+              params: {'p_order_id': orderId, 'p_status': 'in_delivery'},
+            );
+          }
+        }
+      }
       return const Success(null);
     } on PostgrestException catch (e) {
-      return FailureResult(_mapError(e));
+      return FailureResult(_mapRpcError(e));
     } on SocketException {
       return const FailureResult(NetworkFailure());
     } catch (e) {
@@ -383,11 +448,23 @@ class SupabaseDeliveryRepository implements DeliveryRepository {
   Future<Result<DriverStatus, Failure>> getDriverAvailability(
     String driverId,
   ) async {
-    // BLOQUEO: no hay columna driver_status en profiles.
-    // Se infiere: si el driver tiene una delivery_request activa asignada,
-    // está 'busy'; si no, se asume 'available' (no hay forma de saber si
-    // está offline sin esa columna).
     try {
+      final currentUserId = _client.auth.currentUser?.id;
+      if (currentUserId == driverId) {
+        final profile = await _client
+            .from('profiles')
+            .select('driver_status')
+            .eq('id', driverId)
+            .maybeSingle();
+        if (profile != null && profile['driver_status'] != null) {
+          return Success(
+            DeliveryMapper.parseDriverStatus(
+              profile['driver_status'] as String,
+            ),
+          );
+        }
+      }
+
       final data = await _client
           .from(_tableRequests)
           .select('id')
@@ -410,24 +487,29 @@ class SupabaseDeliveryRepository implements DeliveryRepository {
     String driverId,
     DriverStatus status,
   ) async {
-    // BLOQUEO: no existe columna driver_status en profiles ni RPC para cambiarlo.
-    // El estado se infiere de las solicitudes activas; no es escriturable.
-    return const FailureResult(
-      BusinessRuleFailure(
-        'La disponibilidad del repartidor se infiere de sus solicitudes activas '
-        'y no puede establecerse directamente. Requiere migración SQL futura.',
-      ),
-    );
+    try {
+      await _client.rpc(
+        'set_driver_availability',
+        params: {'p_status': status.name},
+      );
+      return const Success(null);
+    } on PostgrestException catch (e) {
+      return FailureResult(_mapRpcError(e));
+    } on SocketException {
+      return const FailureResult(NetworkFailure());
+    } catch (e) {
+      return FailureResult(ServerFailure(e.toString()));
+    }
   }
 
-  // ── Operaciones sin soporte SQL ───────────────────────────────────────────
+  // ── Operaciones con soporte RPC (migración 00011) ─────────────────────────
 
   @override
   Future<Result<DeliveryRequest, Failure>> createDeliveryRequest(
     DeliveryRequest request,
   ) async {
-    // BLOQUEO: solo el backend (confirm_order_and_dispatch_if_needed) puede
-    // insertar delivery_requests. No existe RPC pública para esto.
+    // Solo el backend (confirm_order_and_dispatch_if_needed) puede insertar
+    // delivery_requests. No existe RPC pública para creación directa.
     return const FailureResult(
       BusinessRuleFailure(
         'Las solicitudes de entrega se crean automáticamente al confirmar el '
@@ -441,21 +523,98 @@ class SupabaseDeliveryRepository implements DeliveryRepository {
     required String deliveryRequestId,
     required double newOffer,
   }) async {
-    // BLOQUEO: no hay RPC ni política RLS UPDATE para que un cliente modifique
-    // el campo initial_customer_offer de delivery_requests.
-    return const FailureResult(
-      BusinessRuleFailure(
-        'La actualización de la oferta del cliente no tiene soporte en el '
-        'backend actual. Requiere una función SQL dedicada.',
-      ),
-    );
+    try {
+      final data = await _client.rpc(
+        'update_customer_offer',
+        params: {
+          'p_delivery_request_id': deliveryRequestId,
+          'p_offer': newOffer,
+        },
+      );
+      if (data == null) {
+        return const FailureResult(
+          ServerFailure('update_customer_offer no devolvió datos.'),
+        );
+      }
+      return Success(
+        DeliveryMapper.requestFromJson(data as Map<String, dynamic>),
+      );
+    } on PostgrestException catch (e) {
+      return FailureResult(_mapRpcError(e));
+    } on SocketException {
+      return const FailureResult(NetworkFailure());
+    } catch (e) {
+      return FailureResult(ServerFailure(e.toString()));
+    }
   }
 
   @override
   Future<Result<List<Driver>, Failure>> getRegisteredDrivers() async {
-    // BLOQUEO: profiles RLS solo permite SELECT del propio perfil.
-    // No existe función SQL que exponga la lista de repartidores a otros roles.
-    return const Success([]);
+    try {
+      final data = await _client.rpc('get_registered_drivers');
+      final rows = (data as List<dynamic>?) ?? const [];
+      return Success(
+        rows
+            .map(
+              (row) =>
+                  DeliveryMapper.driverFromRpcJson(row as Map<String, dynamic>),
+            )
+            .toList(growable: false),
+      );
+    } on PostgrestException catch (e) {
+      return FailureResult(_mapRpcError(e));
+    } on SocketException {
+      return const FailureResult(NetworkFailure());
+    } catch (e) {
+      return FailureResult(ServerFailure(e.toString()));
+    }
+  }
+
+  /// Cancela una solicitud de entrega activa mediante `cancel_delivery_request`.
+  Future<Result<DeliveryRequest, Failure>> cancelDeliveryRequest(
+    String deliveryRequestId,
+  ) async {
+    try {
+      final data = await _client.rpc(
+        'cancel_delivery_request',
+        params: {'p_delivery_request_id': deliveryRequestId},
+      );
+      if (data == null) {
+        return const FailureResult(
+          ServerFailure('cancel_delivery_request no devolvió datos.'),
+        );
+      }
+      return Success(
+        DeliveryMapper.requestFromJson(data as Map<String, dynamic>),
+      );
+    } on PostgrestException catch (e) {
+      return FailureResult(_mapRpcError(e));
+    } on SocketException {
+      return const FailureResult(NetworkFailure());
+    } catch (e) {
+      return FailureResult(ServerFailure(e.toString()));
+    }
+  }
+
+  /// Marca como expiradas las ofertas vencidas mediante `expire_overdue_delivery_offers`.
+  Future<Result<int, Failure>> expireOverdueDeliveryOffers({
+    String? deliveryRequestId,
+  }) async {
+    try {
+      final data = await _client.rpc(
+        'expire_overdue_delivery_offers',
+        params: deliveryRequestId == null
+            ? const <String, dynamic>{}
+            : {'p_delivery_request_id': deliveryRequestId},
+      );
+      return Success((data as num?)?.toInt() ?? 0);
+    } on PostgrestException catch (e) {
+      return FailureResult(_mapRpcError(e));
+    } on SocketException {
+      return const FailureResult(NetworkFailure());
+    } catch (e) {
+      return FailureResult(ServerFailure(e.toString()));
+    }
   }
 
   // ── Privados ──────────────────────────────────────────────────────────────
@@ -480,23 +639,5 @@ class SupabaseDeliveryRepository implements DeliveryRepository {
     _ => ServerFailure(e.message),
   };
 
-  Failure _mapRpcError(PostgrestException e) {
-    final msg = e.message.toLowerCase();
-    if (msg.contains('unauthenticated')) {
-      return const UnauthorizedFailure('Se requiere autenticación.');
-    }
-    if (msg.contains('unauthorized')) {
-      return UnauthorizedFailure(e.message);
-    }
-    if (msg.contains('offer_not_found') || msg.contains('request_not_found')) {
-      return NotFoundFailure(e.message);
-    }
-    if (msg.contains('already_assigned')) {
-      return BusinessRuleFailure(e.message);
-    }
-    if (msg.contains('offer_not_pending') || msg.contains('invalid_request')) {
-      return BusinessRuleFailure(e.message);
-    }
-    return ServerFailure(e.message);
-  }
+  Failure _mapRpcError(PostgrestException e) => DeliveryMapper.mapRpcError(e);
 }

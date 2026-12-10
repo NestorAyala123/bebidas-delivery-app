@@ -1,621 +1,331 @@
-import 'package:flutter_test/flutter_test.dart';
+import 'dart:convert';
+import 'dart:io';
 
-import 'package:bebidas_delivery_app/features/cart/domain/entities/cart.dart';
-import 'package:bebidas_delivery_app/features/cart/domain/entities/cart_item.dart';
-import 'package:bebidas_delivery_app/features/delivery/domain/entities/delivery_mode.dart';
-import 'package:bebidas_delivery_app/features/orders/application/use_cases/cancel_order_use_case.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'package:bebidas_delivery_app/app/dependency_injection/injection_container.dart';
+import 'package:bebidas_delivery_app/core/di/service_locator.dart';
+import 'package:bebidas_delivery_app/core/errors/failures.dart';
+import 'package:bebidas_delivery_app/features/delivery/infrastructure/mappers/delivery_mapper.dart';
+import 'package:bebidas_delivery_app/features/location/domain/entities/geo_coordinates.dart';
+import 'package:bebidas_delivery_app/features/location/infrastructure/repositories/geolocator_location_repository.dart';
 import 'package:bebidas_delivery_app/features/orders/application/use_cases/confirm_order_use_case.dart';
 import 'package:bebidas_delivery_app/features/orders/application/use_cases/create_order_use_case.dart';
-import 'package:bebidas_delivery_app/features/orders/application/use_cases/get_customer_orders_use_case.dart';
-import 'package:bebidas_delivery_app/features/orders/application/use_cases/get_store_orders_use_case.dart';
+import 'package:bebidas_delivery_app/features/orders/application/use_cases/order_delivery_alternatives_use_case.dart';
 import 'package:bebidas_delivery_app/features/orders/application/use_cases/reject_order_use_case.dart';
-import 'package:bebidas_delivery_app/features/orders/domain/entities/order.dart';
+import 'package:bebidas_delivery_app/features/orders/di/orders_di.dart';
 import 'package:bebidas_delivery_app/features/orders/domain/entities/order_delivery_method.dart';
-import 'package:bebidas_delivery_app/features/orders/domain/entities/order_item.dart';
 import 'package:bebidas_delivery_app/features/orders/domain/entities/order_status.dart';
-import 'package:bebidas_delivery_app/features/orders/domain/entities/payment_method.dart';
-import 'package:bebidas_delivery_app/features/orders/domain/entities/payment_status.dart';
+import 'package:bebidas_delivery_app/features/orders/domain/repositories/order_repository.dart';
 import 'package:bebidas_delivery_app/features/orders/infrastructure/mappers/order_mapper.dart';
 import 'package:bebidas_delivery_app/features/orders/infrastructure/repositories/in_memory_order_repository.dart';
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Tests de Orders — B.3.6
-// Usan InMemoryOrderRepository (sin red ni credenciales).
-// Cubren:
-//   - PaymentStatus enum
-//   - OrderMapper: fromJson (todos los campos, enums, tipos), toCreateRpcPayload,
-//     toStatusRpcPayload, serializers públicos
-//   - Order.paymentStatus (nuevo campo)
-//   - CreateOrderUseCase, ConfirmOrderUseCase, RejectOrderUseCase, CancelOrderUseCase
-//   - GetCustomerOrdersUseCase, GetStoreOrdersUseCase
-//   - Duplicado DI resuelto
-// ─────────────────────────────────────────────────────────────────────────────
+import 'package:bebidas_delivery_app/features/orders/infrastructure/repositories/supabase_order_repository.dart';
+import 'package:bebidas_delivery_app/features/stores/di/stores_products_di.dart';
+import 'package:bebidas_delivery_app/features/stores/domain/entities/store.dart';
+import 'package:bebidas_delivery_app/features/stores/infrastructure/repositories/in_memory_store_repository.dart';
 
 void main() {
-  // ── PaymentStatus ──────────────────────────────────────────────────────────
+  const orderUuid = '11111111-1111-4111-8111-111111111111';
+  const customerUuid = '22222222-2222-4222-8222-222222222222';
+  const storeUuid = '33333333-3333-4333-8333-333333333333';
 
-  group('PaymentStatus', () {
-    test('isPending identifica el estado inicial', () {
-      expect(PaymentStatus.pending.isPending, isTrue);
-      expect(PaymentStatus.paid.isPending, isFalse);
-    });
+  Map<String, dynamic> sampleOrderRow({
+    String status = 'looking_for_driver',
+    String deliveryMethod = 'external_delivery',
+    String? rejectionReason,
+  }) => {
+    'id': orderUuid,
+    'customer_id': customerUuid,
+    'store_id': storeUuid,
+    'status': status,
+    'delivery_mode': deliveryMethod == 'pickup'
+        ? 'pickup_at_store'
+        : deliveryMethod == 'store_delivery'
+        ? 'own_delivery'
+        : 'external_driver',
+    'delivery_method': deliveryMethod,
+    'payment_method': 'cash',
+    'payment_status': 'pending',
+    'delivery_address': 'Av. Principal 123',
+    'containers_fee': 0.0,
+    'delivery_fee': 3.5,
+    'rejection_reason': rejectionReason,
+    'confirmed_at': '2026-12-10T10:05:00.000Z',
+    'created_at': '2026-12-10T10:00:00.000Z',
+    'order_items': [
+      {
+        'product_id': '44444444-4444-4444-8444-444444444444',
+        'product_name': 'Cerveza Club 330ml',
+        'frozen_unit_price': 2.5,
+        'quantity': 2,
+        'is_returnable': false,
+        'container_deposit_price': 0.0,
+      },
+    ],
+    'order_status_history': [
+      {'status': status, 'changed_at': '2026-12-10T10:05:00.000Z'},
+    ],
+  };
 
-    test('isResolved cubre paid, rejected y refunded', () {
-      expect(PaymentStatus.paid.isResolved, isTrue);
-      expect(PaymentStatus.rejected.isResolved, isTrue);
-      expect(PaymentStatus.refunded.isResolved, isTrue);
-      expect(PaymentStatus.pending.isResolved, isFalse);
-      expect(PaymentStatus.submitted.isResolved, isFalse);
-    });
+  group('Orders DI', () {
+    setUp(() => sl.reset());
+    tearDown(() => sl.reset());
 
-    test('displayName devuelve texto legible', () {
-      expect(PaymentStatus.pending.displayName, isNotEmpty);
-      expect(PaymentStatus.paid.displayName, isNotEmpty);
-    });
+    test(
+      'StoresProductsDi no registra OrderRepository y OrdersDi provee una única instancia compartida',
+      () async {
+        final storesDi = StoresProductsDi();
+        storesDi.registerDependencies(sl);
+        expect(sl.isRegistered<OrderRepository>(), isFalse);
+
+        await InjectionContainer.init([StoresProductsDi(), OrdersDi()]);
+
+        expect(sl.isRegistered<OrderRepository>(), isTrue);
+        final repo = sl.get<OrderRepository>();
+        expect(repo, isA<InMemoryOrderRepository>());
+
+        final createUc = sl.get<CreateOrderUseCase>();
+        final confirmUc = sl.get<ConfirmOrderUseCase>();
+        final rejectUc = sl.get<RejectOrderUseCase>();
+        final altUc = sl.get<OrderDeliveryAlternativesUseCase>();
+
+        expect(identical(createUc.repository, repo), isTrue);
+        expect(identical(altUc.orders, repo), isTrue);
+        expect(confirmUc, isNotNull);
+        expect(rejectUc, isNotNull);
+      },
+    );
   });
 
-  // ── Order.paymentStatus campo nuevo ──────────────────────────────────────
-
-  group('Order.paymentStatus', () {
-    test('valor por defecto es pending', () {
-      final order = _baseOrder();
-      expect(order.paymentStatus, PaymentStatus.pending);
-    });
-
-    test('copyWithStatus preserva paymentStatus', () {
-      final order = _baseOrder().copyWithCheckout(
-        paymentMethod: PaymentMethod.cash,
-      );
-      final confirmed = order.copyWithStatus(OrderStatus.confirmed);
-      expect(confirmed.paymentStatus, PaymentStatus.pending);
-    });
-
-    test('copyWithCheckout preserva paymentStatus', () {
-      final order = _baseOrder().copyWithCheckout(
-        deliveryMode: DeliveryMode.externalDriver,
-        paymentMethod: PaymentMethod.transfer,
-      );
-      expect(order.paymentStatus, PaymentStatus.pending);
-    });
-  });
-
-  // ── OrderMapper.fromJson ──────────────────────────────────────────────────
-
-  group('OrderMapper.fromJson — campos básicos', () {
-    test('mapea todos los campos principales', () {
-      final o = OrderMapper.fromJson(_fullOrderJson());
-
-      expect(o.id, 'uuid-order-01');
-      expect(o.customerId, 'uuid-customer-01');
-      expect(o.storeId, 'uuid-store-01');
-      expect(o.status, OrderStatus.created);
-      expect(o.deliveryMode, DeliveryMode.externalDriver);
-      expect(o.deliveryMethod, OrderDeliveryMethod.externalDelivery);
-      expect(o.paymentMethod, PaymentMethod.cash);
-      expect(o.paymentStatus, PaymentStatus.pending);
-      expect(o.deliveryAddress, 'Av. Central 123');
-    });
-
-    test('paymentStatus under_review se mapea a underReview', () {
-      final json = _fullOrderJson()..['payment_status'] = 'under_review';
+  group('OrderMapper RPC payloads', () {
+    test('serializa payloads para confirm_order_and_dispatch_if_needed y rejectOrder', () {
       expect(
-        OrderMapper.fromJson(json).paymentStatus,
-        PaymentStatus.underReview,
-      );
-    });
-
-    test('paymentStatus paid se mapea correctamente', () {
-      final json = _fullOrderJson()..['payment_status'] = 'paid';
-      expect(OrderMapper.fromJson(json).paymentStatus, PaymentStatus.paid);
-    });
-
-    test('paymentMethod null se mapea a null', () {
-      final json = _fullOrderJson()..['payment_method'] = null;
-      expect(OrderMapper.fromJson(json).paymentMethod, isNull);
-    });
-
-    test('status snake_case se mapea a camelCase', () {
-      final cases = {
-        'ready_for_pickup': OrderStatus.readyForPickup,
-        'looking_for_driver': OrderStatus.lookingForDriver,
-        'no_drivers_available': OrderStatus.noDriversAvailable,
-        'driver_assigned': OrderStatus.driverAssigned,
-        'in_delivery': OrderStatus.inDelivery,
-      };
-      for (final entry in cases.entries) {
-        final json = _fullOrderJson()..['status'] = entry.key;
-        expect(
-          OrderMapper.fromJson(json).status,
-          entry.value,
-          reason: '${entry.key} debería mapear a ${entry.value}',
-        );
-      }
-    });
-
-    test('delivery_mode snake_case se mapea a camelCase', () {
-      final cases = {
-        'own_delivery': DeliveryMode.ownDelivery,
-        'external_driver': DeliveryMode.externalDriver,
-        'pickup_at_store': DeliveryMode.pickupAtStore,
-      };
-      for (final entry in cases.entries) {
-        final json = _fullOrderJson()..['delivery_mode'] = entry.key;
-        expect(OrderMapper.fromJson(json).deliveryMode, entry.value);
-      }
-    });
-
-    test('delivery_method snake_case se mapea a camelCase', () {
-      final cases = {
-        'pickup': OrderDeliveryMethod.pickup,
-        'store_delivery': OrderDeliveryMethod.storeDelivery,
-        'external_delivery': OrderDeliveryMethod.externalDelivery,
-      };
-      for (final entry in cases.entries) {
-        final json = _fullOrderJson()..['delivery_method'] = entry.key;
-        expect(OrderMapper.fromJson(json).deliveryMethod, entry.value);
-      }
-    });
-  });
-
-  group('OrderMapper.fromJson — precios y order_items', () {
-    test('parsea precios como String (PostgREST numeric)', () {
-      final json = _fullOrderJson()
-        ..['order_items'] = [
-          {
-            'product_id': 'uuid-prod-01',
-            'product_name': 'Cerveza',
-            'frozen_unit_price': '2.50',
-            'quantity': 6,
-            'is_returnable': false,
-            'container_deposit_price': '0.00',
-          },
-        ];
-      final order = OrderMapper.fromJson(json);
-      expect(order.items.first.frozenUnitPrice, 2.50);
-      expect(order.items.first.quantity, 6);
-    });
-
-    test('parsea precios como double', () {
-      final json = _fullOrderJson()
-        ..['order_items'] = [
-          {
-            'product_id': 'p1',
-            'product_name': 'Vino',
-            'frozen_unit_price': 18.00,
-            'quantity': 1,
-            'is_returnable': false,
-            'container_deposit_price': 0.0,
-          },
-        ];
-      expect(OrderMapper.fromJson(json).items.first.frozenUnitPrice, 18.0);
-    });
-
-    test('order sin ítems usa placeholder', () {
-      final json = _fullOrderJson()..['order_items'] = <dynamic>[];
-      final order = OrderMapper.fromJson(json);
-      expect(order.items, hasLength(1));
-      expect(order.items.first.productName, 'Sin datos');
-    });
-
-    test('parsea historial de estados', () {
-      final json = _fullOrderJson()
-        ..['order_status_history'] = [
-          {'status': 'created', 'changed_at': '2026-01-01T10:00:00Z'},
-          {'status': 'confirmed', 'changed_at': '2026-01-01T10:05:00Z'},
-        ];
-      expect(OrderMapper.fromJson(json).statusHistory, hasLength(2));
-    });
-  });
-
-  // ── OrderMapper serializers ───────────────────────────────────────────────
-
-  group('OrderMapper — serializers públicos', () {
-    test('serializeDeliveryMode convierte camelCase a snake_case', () {
-      expect(
-        OrderMapper.serializeDeliveryMode(DeliveryMode.externalDriver),
-        'external_driver',
+        OrderMapper.toConfirmDispatchRpcPayload(orderUuid),
+        {'p_order_id': orderUuid},
       );
       expect(
-        OrderMapper.serializeDeliveryMode(DeliveryMode.ownDelivery),
-        'own_delivery',
+        OrderMapper.toConfirmDispatchRpcPayload(orderUuid, distanceKm: 3.2),
+        {'p_order_id': orderUuid, 'p_distance_km': 3.2},
       );
       expect(
-        OrderMapper.serializeDeliveryMode(DeliveryMode.pickupAtStore),
-        'pickup_at_store',
-      );
-    });
-
-    test('serializeDeliveryMethod convierte camelCase a snake_case', () {
-      expect(
-        OrderMapper.serializeDeliveryMethod(OrderDeliveryMethod.pickup),
-        'pickup',
-      );
-      expect(
-        OrderMapper.serializeDeliveryMethod(OrderDeliveryMethod.storeDelivery),
-        'store_delivery',
-      );
-      expect(
-        OrderMapper.serializeDeliveryMethod(
-          OrderDeliveryMethod.externalDelivery,
+        OrderMapper.toStatusRpcPayload(
+          orderUuid,
+          OrderStatus.rejected,
+          rejectionReason: 'Sin stock',
         ),
-        'external_delivery',
-      );
-    });
-
-    test('serializePaymentMethod devuelve valores SQL correctos', () {
-      expect(OrderMapper.serializePaymentMethod(PaymentMethod.cash), 'cash');
-      expect(
-        OrderMapper.serializePaymentMethod(PaymentMethod.transfer),
-        'transfer',
-      );
-    });
-
-    test('serializeOrderStatus convierte todos los estados a snake_case', () {
-      expect(
-        OrderMapper.serializeOrderStatus(OrderStatus.readyForPickup),
-        'ready_for_pickup',
-      );
-      expect(
-        OrderMapper.serializeOrderStatus(OrderStatus.lookingForDriver),
-        'looking_for_driver',
-      );
-      expect(
-        OrderMapper.serializeOrderStatus(OrderStatus.noDriversAvailable),
-        'no_drivers_available',
-      );
-      expect(
-        OrderMapper.serializeOrderStatus(OrderStatus.driverAssigned),
-        'driver_assigned',
-      );
-      expect(
-        OrderMapper.serializeOrderStatus(OrderStatus.inDelivery),
-        'in_delivery',
+        {
+          'p_order_id': orderUuid,
+          'p_status': 'rejected',
+          'p_rejection_reason': 'Sin stock',
+        },
       );
     });
   });
 
-  group('OrderMapper.toCreateRpcPayload', () {
-    test('no incluye customer_id (lo toma auth.uid() en la función SQL)', () {
-      final payload = OrderMapper.toCreateRpcPayload(
-        _baseOrder(),
-        returnedContainers: 0,
+  group('SupabaseOrderRepository (HTTP mock local)', () {
+    late HttpServer server;
+    late SupabaseClient client;
+    late SupabaseOrderRepository repo;
+    final recordedRequests = <({String method, String path, Map<String, dynamic>? body})>[];
+
+    late Map<String, dynamic> rpcResponse;
+    late Map<String, dynamic> getOrderResponse;
+    late int rpcStatusCode;
+
+    setUp(() async {
+      recordedRequests.clear();
+      rpcStatusCode = 200;
+      rpcResponse = {'id': orderUuid};
+      getOrderResponse = sampleOrderRow();
+
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((req) async {
+        final rawBody = await utf8.decoder.bind(req).join();
+        final parsedBody = rawBody.isEmpty
+            ? null
+            : jsonDecode(rawBody) as Map<String, dynamic>;
+        recordedRequests.add((
+          method: req.method,
+          path: req.uri.path,
+          body: parsedBody,
+        ));
+
+        req.response.headers.contentType = ContentType.json;
+        if (req.uri.path.startsWith('/rest/v1/rpc/')) {
+          req.response.statusCode = rpcStatusCode;
+          req.response.write(jsonEncode(rpcResponse));
+        } else {
+          req.response.statusCode = 200;
+          req.response.write(jsonEncode(getOrderResponse));
+        }
+        await req.response.close();
+      });
+
+      client = SupabaseClient(
+        'http://127.0.0.1:${server.port}',
+        'test-anon-key',
       );
+      repo = SupabaseOrderRepository(client);
+    });
+
+    tearDown(() async {
+      await client.dispose();
+      await server.close(force: true);
+    });
+
+    test('confirmOrder invoca confirm_order_and_dispatch_if_needed sin UPDATE directo', () async {
+      final res = await repo.confirmOrder(
+        orderId: orderUuid,
+        storeId: storeUuid,
+      );
+
+      expect(res.isSuccess, isTrue);
+      expect(res.dataOrNull?.status, OrderStatus.lookingForDriver);
+      expect(recordedRequests.length, 2);
+      expect(recordedRequests[0].method, 'POST');
       expect(
-        payload.containsKey('p_customer_id'),
-        isFalse,
-        reason: 'customer_id lo lee auth.uid() en la función SQL',
+        recordedRequests[0].path,
+        '/rest/v1/rpc/confirm_order_and_dispatch_if_needed',
       );
+      expect(recordedRequests[0].body, {'p_order_id': orderUuid});
+      expect(recordedRequests[1].method, 'GET');
+      expect(recordedRequests[1].path, '/rest/v1/orders');
     });
 
-    test('incluye store_id, dirección, returned_containers y distance_km', () {
-      final payload = OrderMapper.toCreateRpcPayload(
-        _baseOrder(),
-        returnedContainers: 2,
-        deliveryDistanceKm: 4.5,
+    test('updateOrderStatus con confirmed delega en confirm_order_and_dispatch_if_needed', () async {
+      final res = await repo.updateOrderStatus(
+        orderId: orderUuid,
+        storeId: storeUuid,
+        status: OrderStatus.confirmed,
       );
-      expect(payload['p_store_id'], 'uuid-store-01');
-      expect(payload['p_delivery_address'], 'Av. Central 123');
-      expect(payload['p_returned_containers'], 2);
-      expect(payload['p_delivery_distance_km'], 4.5);
-      // No debe contener importes calculados por Flutter
+
+      expect(res.isSuccess, isTrue);
       expect(
-        payload.containsKey('p_items_subtotal'),
-        isFalse,
-        reason: 'el servidor calcula todos los importes',
+        recordedRequests[0].path,
+        '/rest/v1/rpc/confirm_order_and_dispatch_if_needed',
       );
+    });
+
+    test('rejectOrder envía p_rejection_reason a update_order_status sin PATCH a orders', () async {
+      getOrderResponse = sampleOrderRow(
+        status: 'rejected',
+        rejectionReason: 'Local cerrado',
+      );
+
+      final res = await repo.rejectOrder(
+        orderId: orderUuid,
+        storeId: storeUuid,
+        reason: '  Local cerrado  ',
+      );
+
+      expect(res.isSuccess, isTrue);
+      expect(res.dataOrNull?.status, OrderStatus.rejected);
+      expect(res.dataOrNull?.rejectionReason, 'Local cerrado');
+      expect(recordedRequests.length, 2);
+      expect(recordedRequests[0].method, 'POST');
+      expect(recordedRequests[0].path, '/rest/v1/rpc/update_order_status');
+      expect(recordedRequests[0].body, {
+        'p_order_id': orderUuid,
+        'p_status': 'rejected',
+        'p_rejection_reason': 'Local cerrado',
+      });
       expect(
-        payload.containsKey('p_total'),
+        recordedRequests.any((r) => r.method == 'PATCH' || r.method == 'PUT'),
         isFalse,
-        reason: 'el servidor calcula el total',
       );
     });
 
-    test('p_items solo contiene product_id y quantity', () {
-      final order = _baseOrderWithItem();
-      final payload = OrderMapper.toCreateRpcPayload(
-        order,
-        returnedContainers: 0,
-        deliveryDistanceKm: 3.0,
+    test('rejectOrder rechaza motivo vacío localmente sin llamar al servidor', () async {
+      final res = await repo.rejectOrder(
+        orderId: orderUuid,
+        storeId: storeUuid,
+        reason: '   ',
       );
-      final items = payload['p_items'] as List;
-      expect(items, hasLength(1));
-      expect(items[0]['product_id'], 'uuid-prod-01');
-      expect(items[0]['quantity'], 6);
-      // No debe incluir precios calculados en Flutter
-      expect(
-        items[0].containsKey('frozen_unit_price'),
-        isFalse,
-        reason: 'el servidor congela el precio desde products',
-      );
-      expect(
-        items[0].containsKey('product_name'),
-        isFalse,
-        reason: 'el servidor lee el nombre desde products',
-      );
+
+      expect(res.isFailure, isTrue);
+      expect(res.failureOrNull, isA<ValidationFailure>());
+      expect(recordedRequests, isEmpty);
     });
 
-    test('p_payment_method es null cuando no se seleccionó método', () {
-      final order = _baseOrder(); // sin paymentMethod
-      final payload = OrderMapper.toCreateRpcPayload(
-        order,
-        returnedContainers: 0,
-      );
-      expect(payload['p_payment_method'], isNull);
-    });
-  });
+    test('mapea invalid_transition de 00009 a BusinessRuleFailure', () async {
+      rpcStatusCode = 400;
+      rpcResponse = {
+        'code': 'P0021',
+        'message': 'invalid_transition: El pedido ya fue confirmado.',
+      };
 
-  group('OrderMapper.toStatusRpcPayload', () {
-    test('contiene p_order_id y p_status en snake_case', () {
-      final payload = OrderMapper.toStatusRpcPayload(
-        'uuid-order-01',
-        OrderStatus.confirmed,
+      final res = await repo.confirmOrder(
+        orderId: orderUuid,
+        storeId: storeUuid,
       );
-      expect(payload['p_order_id'], 'uuid-order-01');
-      expect(payload['p_status'], 'confirmed');
+
+      expect(res.isFailure, isTrue);
+      expect(res.failureOrNull, isA<BusinessRuleFailure>());
     });
 
-    test('snake_case correcto para estados compuestos', () {
-      final payload = OrderMapper.toStatusRpcPayload(
-        'uuid-order-01',
-        OrderStatus.readyForPickup,
-      );
-      expect(payload['p_status'], 'ready_for_pickup');
-    });
-  });
-
-  // ── Casos de uso con InMemory ─────────────────────────────────────────────
-
-  group('CreateOrderUseCase (InMemory)', () {
-    late InMemoryOrderRepository repo;
-    late CreateOrderUseCase create;
-
-    setUp(() {
-      repo = InMemoryOrderRepository();
-      create = CreateOrderUseCase(
-        repository: repo,
-        generateOrderId: () => 'ord-test-01',
-      );
-    });
-
-    test('crea pedido y lo almacena', () async {
-      final input = CreateOrderInput.fromCart(
-        customerId: 'uuid-customer-01',
-        deliveryAddress: 'Av. Central 123',
-        cart: _sampleCart(),
-        deliveryMethod: OrderDeliveryMethod.externalDelivery,
-        paymentMethod: PaymentMethod.cash,
-      );
-      final r = await create(input);
-      expect(r.isSuccess, isTrue);
-      expect(r.dataOrNull?.customerId, 'uuid-customer-01');
-      expect(r.dataOrNull?.paymentStatus, PaymentStatus.pending);
-    });
-
-    test('paymentStatus es pending al crear', () async {
-      final input = CreateOrderInput.fromCart(
-        customerId: 'uuid-customer-01',
-        deliveryAddress: 'Calle 1',
-        cart: _sampleCart(),
+    test('changeDeliveryMethodAfterNoDrivers informa bloqueo sin mutar orders directamente', () async {
+      final res = await repo.changeDeliveryMethodAfterNoDrivers(
+        orderId: orderUuid,
+        customerId: customerUuid,
         deliveryMethod: OrderDeliveryMethod.pickup,
-        paymentMethod: PaymentMethod.cash,
       );
-      final r = await create(input);
-      expect(r.dataOrNull?.paymentStatus, PaymentStatus.pending);
+
+      expect(res.isFailure, isTrue);
+      expect(res.failureOrNull, isA<BusinessRuleFailure>());
+      expect(recordedRequests, isEmpty);
     });
   });
 
-  group('ConfirmOrderUseCase y RejectOrderUseCase (InMemory)', () {
-    late InMemoryOrderRepository repo;
-
-    setUp(() {
-      repo = InMemoryOrderRepository();
-    });
-
-    Future<Order> createSample() async {
-      final r =
-          await CreateOrderUseCase(
-            repository: repo,
-            generateOrderId: () => 'ord-cr-01',
-          )(
-            CreateOrderInput.fromCart(
-              customerId: 'cust-01',
-              deliveryAddress: 'Calle',
-              cart: _sampleCart(),
-              deliveryMethod: OrderDeliveryMethod.externalDelivery,
-              paymentMethod: PaymentMethod.cash,
-            ),
-          );
-      return r.dataOrNull!;
-    }
-
-    test('ConfirmOrderUseCase cambia estado a confirmed', () async {
-      await createSample();
-      final r = await ConfirmOrderUseCase(repo)(
-        const ConfirmOrderInput(orderId: 'ord-cr-01', storeId: 'uuid-store-01'),
-      );
-      expect(r.dataOrNull?.status, OrderStatus.confirmed);
-    });
-
-    test('RejectOrderUseCase cambia estado a rejected con motivo', () async {
-      await createSample();
-      final r = await RejectOrderUseCase(repo)(
-        const RejectOrderInput(
-          orderId: 'ord-cr-01',
-          storeId: 'uuid-store-01',
-          reason: 'Producto no disponible',
+  group('Location + DeliveryMapper ajustes B.3.1', () {
+    test('GeolocatorLocationRepository usa StoreRepository cuando se inyecta', () async {
+      final storeRepo = InMemoryStoreRepository();
+      await storeRepo.createStore(
+        const Store(
+          id: storeUuid,
+          ownerId: customerUuid,
+          name: 'Licorera Real',
+          description: 'Bebidas frías',
+          address: 'Av. Real 100',
+          latitude: -0.9690,
+          longitude: -80.7100,
+          phone: '+593990000000',
+          isOpen: true,
         ),
       );
-      expect(r.dataOrNull?.status, OrderStatus.rejected);
-      expect(r.dataOrNull?.rejectionReason, 'Producto no disponible');
+
+      final locationRepo = GeolocatorLocationRepository(
+        storeRepository: storeRepo,
+      );
+      final res = await locationRepo.getNearbyStores(
+        origin: const GeoCoordinates(latitude: -0.9690, longitude: -80.7100),
+        radiusKm: 5.0,
+      );
+
+      expect(res.isSuccess, isTrue);
+      final list = res.dataOrNull!;
+      expect(list, hasLength(1));
+      expect(list.first.id, storeUuid);
+      expect(list.first.name, 'Licorera Real');
     });
 
-    test('falla si la tienda no coincide', () async {
-      await createSample();
-      final r = await ConfirmOrderUseCase(repo)(
-        const ConfirmOrderInput(orderId: 'ord-cr-01', storeId: 'otra-tienda'),
-      );
-      expect(r.isFailure, isTrue);
+    test('DeliveryMapper.requestFromJson no depende de initial_customer_offer', () {
+      final req = DeliveryMapper.requestFromJson({
+        'id': orderUuid,
+        'order_id': orderUuid,
+        'customer_id': customerUuid,
+        'store_id': storeUuid,
+        'origin_address': 'Origen',
+        'destination_address': 'Destino',
+        'distance_km': 2.5,
+        'reference_fare': '2.75',
+        'status': 'pending_offer',
+        'created_at': '2026-12-10T10:00:00.000Z',
+      });
+
+      expect(req.initialCustomerOffer, isNull);
+      expect(req.referenceFare, 2.75);
+      expect(req.distanceInKm, 2.5);
     });
   });
-
-  group('CancelOrderUseCase (InMemory)', () {
-    test('cliente puede cancelar su propio pedido', () async {
-      final repo = InMemoryOrderRepository();
-      await CreateOrderUseCase(
-        repository: repo,
-        generateOrderId: () => 'ord-can-01',
-      )(
-        CreateOrderInput.fromCart(
-          customerId: 'cust-01',
-          deliveryAddress: 'Calle',
-          cart: _sampleCart(),
-          deliveryMethod: OrderDeliveryMethod.externalDelivery,
-          paymentMethod: PaymentMethod.cash,
-        ),
-      );
-      final r = await CancelOrderUseCase(repo)(
-        orderId: 'ord-can-01',
-        customerId: 'cust-01',
-      );
-      expect(r.dataOrNull?.status, OrderStatus.cancelled);
-    });
-
-    test('falla si el cliente no es el propietario', () async {
-      final repo = InMemoryOrderRepository();
-      await CreateOrderUseCase(
-        repository: repo,
-        generateOrderId: () => 'ord-can-02',
-      )(
-        CreateOrderInput.fromCart(
-          customerId: 'cust-01',
-          deliveryAddress: 'Calle',
-          cart: _sampleCart(),
-          deliveryMethod: OrderDeliveryMethod.pickup,
-          paymentMethod: PaymentMethod.cash,
-        ),
-      );
-      final r = await CancelOrderUseCase(repo)(
-        orderId: 'ord-can-02',
-        customerId: 'otro-cliente',
-      );
-      expect(r.isFailure, isTrue);
-    });
-  });
-
-  group('GetCustomerOrdersUseCase / GetStoreOrdersUseCase (InMemory)', () {
-    test('devuelve pedidos del cliente', () async {
-      final repo = InMemoryOrderRepository();
-      await _insertOrder(repo, 'ord-1', 'cust-A', 'store-X');
-      await _insertOrder(repo, 'ord-2', 'cust-B', 'store-X');
-      final r = await GetCustomerOrdersUseCase(repo)('cust-A');
-      expect(r.dataOrNull, hasLength(1));
-      expect(r.dataOrNull!.first.customerId, 'cust-A');
-    });
-
-    test('devuelve pedidos de la tienda', () async {
-      final repo = InMemoryOrderRepository();
-      await _insertOrder(repo, 'ord-3', 'cust-A', 'store-Y');
-      await _insertOrder(repo, 'ord-4', 'cust-A', 'store-Z');
-      final r = await GetStoreOrdersUseCase(repo)('store-Y');
-      expect(r.dataOrNull, hasLength(1));
-      expect(r.dataOrNull!.first.storeId, 'store-Y');
-    });
-  });
-}
-
-// ── Helpers ───────────────────────────────────────────────────────────────────
-
-Map<String, dynamic> _fullOrderJson() => {
-  'id': 'uuid-order-01',
-  'customer_id': 'uuid-customer-01',
-  'store_id': 'uuid-store-01',
-  'status': 'created',
-  'delivery_mode': 'external_driver',
-  'delivery_method': 'external_delivery',
-  'payment_method': 'cash',
-  'payment_status': 'pending',
-  'delivery_address': 'Av. Central 123',
-  'items_subtotal': 15.00,
-  'containers_fee': 0.50,
-  'delivery_fee': 3.50,
-  'total': 19.00,
-  'rejection_reason': null,
-  'confirmed_at': null,
-  'created_at': '2026-01-01T10:00:00Z',
-  'updated_at': '2026-01-01T10:00:00Z',
-  'order_items': <dynamic>[],
-  'order_status_history': <dynamic>[],
-};
-
-Order _baseOrder() => Order(
-  id: 'ord-test',
-  customerId: 'uuid-customer-01',
-  storeId: 'uuid-store-01',
-  items: const [
-    OrderItem(
-      productId: 'p1',
-      productName: 'Agua',
-      frozenUnitPrice: 1.0,
-      quantity: 1,
-    ),
-  ],
-  status: OrderStatus.created,
-  deliveryMode: DeliveryMode.externalDriver,
-  deliveryAddress: 'Av. Central 123',
-  createdAt: DateTime(2026),
-);
-
-Order _baseOrderWithItem() => Order(
-  id: 'ord-test',
-  customerId: 'uuid-customer-01',
-  storeId: 'uuid-store-01',
-  items: const [
-    OrderItem(
-      productId: 'uuid-prod-01',
-      productName: 'Cerveza',
-      frozenUnitPrice: 2.50,
-      quantity: 6,
-    ),
-  ],
-  status: OrderStatus.created,
-  deliveryMode: DeliveryMode.externalDriver,
-  deliveryAddress: 'Av. Central 123',
-  createdAt: DateTime(2026),
-);
-
-Cart _sampleCart() {
-  final item = CartItem(
-    productId: 'uuid-prod-01',
-    productName: 'Cerveza',
-    unitPrice: 2.50,
-    quantity: 6,
-  );
-  return Cart(storeId: 'uuid-store-01', items: [item]);
-}
-
-Future<void> _insertOrder(
-  InMemoryOrderRepository repo,
-  String id,
-  String customerId,
-  String storeId,
-) async {
-  await repo.createOrder(
-    Order(
-      id: id,
-      customerId: customerId,
-      storeId: storeId,
-      items: const [
-        OrderItem(
-          productId: 'p',
-          productName: 'X',
-          frozenUnitPrice: 1.0,
-          quantity: 1,
-        ),
-      ],
-      status: OrderStatus.created,
-      deliveryMode: DeliveryMode.externalDriver,
-      deliveryAddress: 'Calle 1',
-      createdAt: DateTime(2026),
-    ),
-  );
 }

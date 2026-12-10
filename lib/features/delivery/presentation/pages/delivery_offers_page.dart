@@ -14,6 +14,7 @@ import '../../../auth/presentation/widgets/role_bottom_bar.dart';
 import '../../../users/domain/entities/identity_contract.dart';
 import '../../../users/domain/entities/role.dart';
 import '../../domain/entities/delivery_request.dart';
+import '../../domain/entities/delivery_status.dart';
 import '../../domain/use_cases/accept_delivery_offer_use_case.dart';
 import '../../domain/use_cases/adjust_customer_delivery_offer_use_case.dart';
 import '../../domain/use_cases/get_delivery_history_use_case.dart';
@@ -87,6 +88,33 @@ class _DeliveryOffersPageState extends State<DeliveryOffersPage> {
       _isLoading = true;
       _errorMessage = null;
     });
+
+    final historyUseCase =
+        widget.getDeliveryHistoryUseCase ??
+        (sl.isRegistered<GetDeliveryHistoryUseCase>()
+            ? sl.get<GetDeliveryHistoryUseCase>()
+            : null);
+
+    if (widget.identity.rbacRole == Role.store && historyUseCase != null) {
+      final result = await historyUseCase(identity: widget.identity);
+      if (!mounted) return;
+      if (result.isSuccess) {
+        final pending = (result.dataOrNull ?? const <DeliveryRequest>[])
+            .where((r) => r.status == DeliveryStatus.pendingOffer)
+            .toList(growable: false);
+        setState(() {
+          _requests = List<DeliveryRequest>.unmodifiable(pending);
+          _isLoading = false;
+        });
+      } else {
+        setState(() {
+          _errorMessage =
+              result.failureOrNull?.message ?? 'Error al cargar solicitudes';
+          _isLoading = false;
+        });
+      }
+      return;
+    }
 
     final result = await _getPendingRequests();
 

@@ -10,7 +10,7 @@ import 'package:bebidas_delivery_app/features/chat/application/use_cases/send_me
 import 'package:bebidas_delivery_app/features/chat/application/use_cases/watch_unread_messages_use_case.dart';
 import 'package:bebidas_delivery_app/features/chat/domain/entities/conversation.dart';
 import 'package:bebidas_delivery_app/features/chat/infrastructure/catalog_chat_counterpart_directory.dart';
-import 'package:bebidas_delivery_app/features/chat/infrastructure/in_memory_chat_repository.dart';
+import 'package:bebidas_delivery_app/features/chat/infrastructure/repositories/in_memory_chat_repository.dart';
 import 'package:bebidas_delivery_app/features/event_services/domain/entities/event_service.dart';
 import 'package:bebidas_delivery_app/features/event_services/domain/entities/ficha_servicio.dart';
 import 'package:bebidas_delivery_app/features/event_services/infrastructure/repositories/in_memory_ficha_servicio_repository.dart';

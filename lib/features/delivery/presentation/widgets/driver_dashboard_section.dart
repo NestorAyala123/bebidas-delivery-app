@@ -224,9 +224,7 @@ class _DriverDashboardSectionState extends State<DriverDashboardSection> {
                     label: 'Ocupado',
                     selected: _status == DriverStatus.busy,
                     tone: BdStatusTone.pending,
-                    onTap: _updatingStatus
-                        ? null
-                        : () => _changeStatus(DriverStatus.busy),
+                    onTap: null,
                   ),
                   _DriverStatusPill(
                     key: const Key('driver-status-offline'),

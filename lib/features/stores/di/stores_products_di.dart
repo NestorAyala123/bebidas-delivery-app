@@ -11,8 +11,6 @@ import '../../products/application/use_cases/update_product_availability_use_cas
 import '../../products/domain/repositories/product_repository.dart';
 import '../../products/infrastructure/repositories/in_memory_product_repository.dart';
 import '../../products/infrastructure/repositories/supabase_product_repository.dart';
-import '../../orders/domain/repositories/order_repository.dart';
-import '../../orders/infrastructure/repositories/in_memory_order_repository.dart';
 import '../application/use_cases/save_store_use_case.dart';
 import '../application/use_cases/update_store_status_use_case.dart';
 import '../domain/repositories/store_repository.dart';
@@ -22,14 +20,6 @@ import '../infrastructure/repositories/supabase_store_repository.dart';
 class StoresProductsDi implements FeatureDiModule {
   @override
   void registerDependencies(ServiceLocator locator) {
-    // Orders — InMemory para StoresProducts; OrdersDi lo sobreescribe con
-    // la implementación real. La guarda isRegistered evita duplicados.
-    if (!locator.isRegistered<OrderRepository>()) {
-      locator.registerLazySingleton<OrderRepository>(
-        InMemoryOrderRepository.new,
-      );
-    }
-
     // StoreRepository: Supabase en entorno real, InMemory en tests.
     if (!locator.isRegistered<StoreRepository>()) {
       locator.registerLazySingleton<StoreRepository>(() {

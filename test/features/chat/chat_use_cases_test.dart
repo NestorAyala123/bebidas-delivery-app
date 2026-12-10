@@ -7,7 +7,7 @@ import 'package:bebidas_delivery_app/features/chat/application/use_cases/list_co
 import 'package:bebidas_delivery_app/features/chat/application/use_cases/send_message_use_case.dart';
 import 'package:bebidas_delivery_app/features/chat/application/use_cases/watch_messages_use_case.dart';
 import 'package:bebidas_delivery_app/features/chat/domain/entities/conversation.dart';
-import 'package:bebidas_delivery_app/features/chat/infrastructure/in_memory_chat_repository.dart';
+import 'package:bebidas_delivery_app/features/chat/infrastructure/repositories/in_memory_chat_repository.dart';
 import 'package:bebidas_delivery_app/features/users/application/use_cases/get_profile_use_case.dart';
 import 'package:bebidas_delivery_app/features/users/domain/entities/identity_contract.dart';
 import 'package:bebidas_delivery_app/features/users/infrastructure/in_memory_user_repository.dart';

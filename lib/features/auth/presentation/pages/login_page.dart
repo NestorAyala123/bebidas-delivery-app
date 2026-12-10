@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_tokens.dart';
 import '../../../../app/theme/app_typography.dart';
+import '../../../../core/config/supabase_config.dart';
 import '../../../../core/di/service_locator.dart';
 import '../../../../core/widgets/bd_buttons.dart';
 import '../../../../core/widgets/bd_cards.dart';
@@ -216,7 +217,8 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                     ),
                   ),
-                  if (widget.showDemoAccess ?? !kReleaseMode) ...[
+                  if (widget.showDemoAccess ??
+                      (!kReleaseMode && !SupabaseConfig.isConfigured)) ...[
                     const SizedBox(height: AppSpacing.lg),
                     BdCard(
                       backgroundColor: AppColors.surface,

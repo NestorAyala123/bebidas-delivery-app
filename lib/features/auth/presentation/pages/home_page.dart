@@ -10,6 +10,7 @@ import '../../../../core/widgets/bd_buttons.dart';
 import '../../../../core/widgets/bd_cards.dart';
 import '../../../../core/widgets/bd_navigation.dart';
 import '../../../../core/widgets/bd_status_badge.dart';
+import '../../../cart/application/use_cases/clear_cart_use_case.dart';
 import '../../../chat/presentation/chat_launcher.dart';
 import '../../../chat/presentation/widgets/chat_inbox_button.dart';
 import '../../../delivery/presentation/pages/delivery_driver_ratings_page.dart';
@@ -385,6 +386,9 @@ class HomePage extends StatelessWidget {
 
   /// Ends the session for real before leaving: protected pages read it.
   Future<void> _logout(BuildContext context) async {
+    if (sl.isRegistered<ClearCartUseCase>()) {
+      await sl.get<ClearCartUseCase>()();
+    }
     if (sl.isRegistered<AuthController>()) {
       await sl.get<AuthController>().logout();
     }

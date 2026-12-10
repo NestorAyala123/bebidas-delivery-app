@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_tokens.dart';
 import '../../../../app/theme/app_typography.dart';
+import '../../../../core/config/supabase_config.dart';
 import '../../../../core/widgets/bd_buttons.dart';
 import '../../../../core/widgets/bd_cards.dart';
 import '../../../../core/widgets/bd_navigation.dart';
@@ -142,7 +143,8 @@ class WelcomePage extends StatelessWidget {
                         },
                       ),
                     ),
-                    if (showDemoShortcuts ?? !kReleaseMode) ...[
+                    if (showDemoShortcuts ??
+                        (!kReleaseMode && !SupabaseConfig.isConfigured)) ...[
                       const SizedBox(height: AppSpacing.xl),
                       Text('Explora la plataforma', style: AppTypography.title),
                       const SizedBox(height: AppSpacing.xs),

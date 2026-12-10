@@ -18,20 +18,12 @@ import '../presentation/order_flow_factory.dart';
 
 /// Módulo de inyección de dependencias de Orders.
 ///
-/// Resuelve el duplicado de [InMemoryOrderRepository]:
-///   - `stores_products_di.dart` registra el InMemory si aún no hay nada.
-///   - Este módulo sobreescribe con Supabase en entorno real, o mantiene
-///     el InMemory en tests (la guarda `isRegistered` evita duplicados).
-///
-/// En entorno con Supabase:
-///   - [SupabaseOrderRepository] con `useAtomicCreate = false` hasta que
-///     la migración 00008 (create_order_with_items) sea aprobada y aplicada.
+/// Registra [OrderRepository] como singleton único para toda la aplicación:
+///   - [SupabaseOrderRepository] cuando [SupabaseConfig.isConfigured] es true.
+///   - [InMemoryOrderRepository] como fallback en tests o sin credenciales.
 class OrdersDi implements FeatureDiModule {
   @override
   void registerDependencies(ServiceLocator locator) {
-    // Sobreescribir InMemory si Supabase está disponible.
-    // stores_products_di.dart puede haber registrado InMemory antes; aquí
-    // lo reemplazamos con la implementación real.
     if (!locator.isRegistered<OrderRepository>()) {
       locator.registerLazySingleton<OrderRepository>(() {
         if (SupabaseConfig.isConfigured) {

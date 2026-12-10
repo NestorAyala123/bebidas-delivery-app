@@ -251,6 +251,25 @@ void main() {
       expect(DriverStatus.busy.isBusy, isTrue);
       expect(DriverStatus.offline.isOffline, isTrue);
     });
+
+    test('DeliveryMapper.parseDriverStatus y driverFromRpcJson mapean estados reales', () {
+      expect(
+        DeliveryMapper.parseDriverStatus('available'),
+        DriverStatus.available,
+      );
+      expect(DeliveryMapper.parseDriverStatus('busy'), DriverStatus.busy);
+      expect(DeliveryMapper.parseDriverStatus('offline'), DriverStatus.offline);
+      expect(DeliveryMapper.parseDriverStatus('unknown'), DriverStatus.offline);
+
+      final driver = DeliveryMapper.driverFromRpcJson({
+        'id': 'uuid-driver-01',
+        'name': 'Juan Repartidor',
+        'driver_status': 'offline',
+      });
+      expect(driver.id, 'uuid-driver-01');
+      expect(driver.name, 'Juan Repartidor');
+      expect(driver.status, DriverStatus.offline);
+    });
   });
 
   // ── Pruebas de mapeo de listas vacías ────────────────────────────────────

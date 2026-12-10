@@ -14,6 +14,7 @@ import '../../domain/services/chat_notification_service.dart';
 /// Mantiene conversaciones de ejemplo con un comercio y un proveedor de
 /// eventos, simula mensajes entrantes y expone streams que la UI observa.
 class InMemoryChatRepository implements ChatRepository {
+  final DateTime Function() _now;
   final ChatNotificationService _notificationService;
   final List<ChatConversation> _conversations;
   final Map<String, List<ChatMessage>> _messages;
@@ -25,10 +26,12 @@ class InMemoryChatRepository implements ChatRepository {
   final Map<String, Conversation> _domainConversations = {};
 
   InMemoryChatRepository({
+    DateTime Function()? now,
     ChatNotificationService? notificationService,
     List<ChatConversation>? initialConversations,
     Map<String, List<ChatMessage>>? initialMessages,
-  }) : _notificationService =
+  }) : _now = now ?? DateTime.now,
+       _notificationService =
            notificationService ?? const ChatNotificationService(),
        _conversations = initialConversations ?? _seedConversations(),
        _messages = initialMessages ?? _seedMessages();
@@ -290,7 +293,7 @@ class InMemoryChatRepository implements ChatRepository {
     String? subjectId,
     String? subjectTitle,
   }) async {
-    final now = DateTime.now();
+    final now = _now();
     final conversation = Conversation(
       id: 'cnv-${_domainConversations.length + 1}',
       type: type,
@@ -362,7 +365,7 @@ class InMemoryChatRepository implements ChatRepository {
     final conversation = _findConversation(conversationId);
     if (conversation == null) return;
 
-    final now = DateTime.now();
+    final now = _now();
     await sendMessage(
       ChatMessage(
         id: 'msg-sim-${now.microsecondsSinceEpoch}',

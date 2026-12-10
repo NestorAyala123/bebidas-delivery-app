@@ -121,8 +121,21 @@ class OrderMapper {
 
   static Map<String, dynamic> toStatusRpcPayload(
     String orderId,
-    OrderStatus status,
-  ) => {'p_order_id': orderId, 'p_status': _serializeOrderStatus(status)};
+    OrderStatus status, {
+    String? rejectionReason,
+  }) => {
+    'p_order_id': orderId,
+    'p_status': _serializeOrderStatus(status),
+    'p_rejection_reason': ?rejectionReason,
+  };
+
+  static Map<String, dynamic> toConfirmDispatchRpcPayload(
+    String orderId, {
+    double? distanceKm,
+  }) => {
+    'p_order_id': orderId,
+    'p_distance_km': ?distanceKm,
+  };
 
   // ── Parsers de ENUMs SQL → Dart ───────────────────────────────────────────
 

@@ -4,6 +4,8 @@ import 'package:geolocator/geolocator.dart';
 
 import '../../../../core/errors/failures.dart';
 import '../../../../core/result/result.dart';
+import '../../../stores/domain/entities/store.dart';
+import '../../../stores/domain/repositories/store_repository.dart';
 import '../../domain/entities/geo_coordinates.dart';
 import '../../domain/entities/location_fix.dart';
 import '../../domain/entities/nearby_store.dart';
@@ -14,10 +16,13 @@ import '../../domain/usecases/obtener_ubicacion_actual_use_case.dart';
 class GeolocatorLocationRepository implements LocationRepository {
   /// Lista de comercios de prueba base para calcular distancias en base a la posición real.
   final List<NearbyStore> _seedStores;
+  final StoreRepository? storeRepository;
 
-  GeolocatorLocationRepository({List<NearbyStore>? seedStores})
-    : _seedStores =
-          seedStores ??
+  GeolocatorLocationRepository({
+    List<NearbyStore>? seedStores,
+    this.storeRepository,
+  }) : _seedStores =
+           seedStores ??
           const [
             NearbyStore(
               id: 'store-001',
@@ -234,8 +239,27 @@ class GeolocatorLocationRepository implements LocationRepository {
     double radiusKm = 5.0,
   }) async {
     try {
-      // Generamos comercios cercanos relativos al origen para garantizar
-      // datos de prueba válidos donde sea que se encuentre el dispositivo.
+      if (storeRepository != null) {
+        final storesResult = await storeRepository!.getNearbyStores(
+          latitude: origin.latitude,
+          longitude: origin.longitude,
+          radiusInKm: radiusKm,
+        );
+        if (storesResult.isFailure) {
+          return FailureResult(storesResult.failureOrNull!);
+        }
+        final stores = storesResult.dataOrNull ?? const <Store>[];
+        final nearby =
+            stores
+                .where((s) => s.latitude != null && s.longitude != null)
+                .map((store) => _mapStoreToNearby(store, origin))
+                .where((store) => store.distanceKm <= radiusKm)
+                .toList()
+              ..sort((a, b) => a.distanceKm.compareTo(b.distanceKm));
+        return Success(nearby);
+      }
+
+      // Modo offline/pruebas sin Supabase: comercios semilla relativos al origen.
       final baseStores = _generateNearbySeedStores(origin);
 
       final storesWithDistances = baseStores
@@ -248,16 +272,40 @@ class GeolocatorLocationRepository implements LocationRepository {
 
       storesWithDistances.sort((a, b) => a.distanceKm.compareTo(b.distanceKm));
 
-      final withinRadius = storesWithDistances
-          .where((store) => store.distanceKm <= radiusKm)
-          .toList();
-
-      return Success(withinRadius);
+      return Success(storesWithDistances);
     } catch (e) {
       return FailureResult(
         ServerFailure('Error al calcular comercios cercanos: $e'),
       );
     }
+  }
+
+  NearbyStore _mapStoreToNearby(Store store, GeoCoordinates origin) {
+    final coordinates = GeoCoordinates(
+      latitude: store.latitude!,
+      longitude: store.longitude!,
+    );
+    final distance = origin.distanceToInKm(coordinates);
+    final hours = store.openingHours.isEmpty
+        ? 'Consultar horario'
+        : store.openingHours.entries
+              .map((e) => '${e.key}: ${e.value}')
+              .join(', ');
+
+    return NearbyStore(
+      id: store.id,
+      name: store.name,
+      coordinates: coordinates,
+      distanceKm: distance,
+      address: store.address,
+      isOpen: store.isOpen,
+      phone: store.phone,
+      description: store.description,
+      hasOwnDelivery: store.hasOwnDelivery,
+      allowsExternalDelivery: store.allowsExternalDelivery,
+      allowsPickup: store.allowsPickup,
+      openingHours: hours,
+    );
   }
 
   /// Genera tiendas relativas al origen para que la demostración funcione

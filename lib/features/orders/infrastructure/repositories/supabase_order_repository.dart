@@ -160,30 +160,23 @@ class SupabaseOrderRepository implements OrderRepository {
   Future<Result<Order, Failure>> confirmOrder({
     required String orderId,
     required String storeId,
-  }) => _callUpdateStatus(orderId, OrderStatus.confirmed);
-
-  @override
-  Future<Result<Order, Failure>> rejectOrder({
-    required String orderId,
-    required String storeId,
-    required String reason,
   }) async {
-    // La RPC update_order_status no soporta rejection_reason: el motivo se
-    // actualiza en una segunda operación. LIMITACIÓN documentada (auditoría
-    // B.3.6: hallazgo #13): el UPDATE directo choca con la política
-    // "orders: sin update directo". Requiere la extensión p_rejection_reason
-    // (migración 00009) para ser atómico.
-    final statusResult = await _callUpdateStatus(orderId, OrderStatus.rejected);
-    if (statusResult.isFailure) return statusResult;
-
     try {
-      await _client
-          .from(_tableOrders)
-          .update({'rejection_reason': reason.trim()})
-          .eq('id', orderId);
-      return await getOrderById(orderId);
+      final data = await _client.rpc(
+        'confirm_order_and_dispatch_if_needed',
+        params: OrderMapper.toConfirmDispatchRpcPayload(orderId),
+      );
+      if (data == null) {
+        return const FailureResult(
+          ServerFailure(
+            'confirm_order_and_dispatch_if_needed no devolvió datos.',
+          ),
+        );
+      }
+      final confirmedId = (data as Map<String, dynamic>)['id'] as String;
+      return await getOrderById(confirmedId);
     } on PostgrestException catch (e) {
-      return FailureResult(_mapError(e));
+      return FailureResult(_mapRpcError(e));
     } on SocketException {
       return const FailureResult(NetworkFailure());
     } catch (e) {
@@ -192,11 +185,35 @@ class SupabaseOrderRepository implements OrderRepository {
   }
 
   @override
+  Future<Result<Order, Failure>> rejectOrder({
+    required String orderId,
+    required String storeId,
+    required String reason,
+  }) async {
+    final trimmedReason = reason.trim();
+    if (trimmedReason.isEmpty) {
+      return const FailureResult(
+        ValidationFailure('El motivo de rechazo es obligatorio.'),
+      );
+    }
+    return _callUpdateStatus(
+      orderId,
+      OrderStatus.rejected,
+      rejectionReason: trimmedReason,
+    );
+  }
+
+  @override
   Future<Result<Order, Failure>> updateOrderStatus({
     required String orderId,
     required String storeId,
     required OrderStatus status,
-  }) => _callUpdateStatus(orderId, status);
+  }) {
+    if (status == OrderStatus.confirmed) {
+      return confirmOrder(orderId: orderId, storeId: storeId);
+    }
+    return _callUpdateStatus(orderId, status);
+  }
 
   @override
   Future<Result<Order, Failure>> cancelOrder({
@@ -225,12 +242,17 @@ class SupabaseOrderRepository implements OrderRepository {
 
   Future<Result<Order, Failure>> _callUpdateStatus(
     String orderId,
-    OrderStatus status,
-  ) async {
+    OrderStatus status, {
+    String? rejectionReason,
+  }) async {
     try {
       final data = await _client.rpc(
         'update_order_status',
-        params: OrderMapper.toStatusRpcPayload(orderId, status),
+        params: OrderMapper.toStatusRpcPayload(
+          orderId,
+          status,
+          rejectionReason: rejectionReason,
+        ),
       );
       if (data == null) {
         return const FailureResult(
@@ -280,8 +302,15 @@ class SupabaseOrderRepository implements OrderRepository {
         msg.contains('invalid_payment') ||
         msg.contains('invalid_distance') ||
         msg.contains('invalid_address') ||
-        msg.contains('invalid_delivery')) {
+        msg.contains('invalid_delivery') ||
+        msg.contains('missing_rejection_reason')) {
       return ValidationFailure(e.message);
+    }
+    if (msg.contains('invalid_transition') ||
+        msg.contains('duplicate_delivery_request') ||
+        msg.contains('use_confirm_dispatch') ||
+        msg.contains('delivery_request_required')) {
+      return BusinessRuleFailure(e.message);
     }
     if (msg.contains('forbidden') ||
         msg.contains('store_not_found') ||
