@@ -170,8 +170,11 @@ class _MockOrderRepository implements OrderRepository {
   }
 
   @override
-  Future<Result<Order, Failure>> createOrder(Order order) =>
-      throw UnimplementedError();
+  Future<Result<Order, Failure>> createOrder(
+    Order order, {
+    int returnedContainers = 0,
+    double? deliveryDistanceKm,
+  }) => throw UnimplementedError();
 
   @override
   Future<Result<Order, Failure>> getOrderById(String orderId) =>

@@ -4,6 +4,7 @@ import 'order_delivery_method.dart';
 import 'order_item.dart';
 import 'order_status.dart';
 import 'payment_method.dart';
+import 'payment_status.dart';
 
 /// Core Order domain entity.
 /// Enforces RN01, RN07, RN08 and stores the checkout decisions of RN02.
@@ -16,6 +17,7 @@ class Order {
   final OrderDeliveryMethod deliveryMethod;
   final DeliveryMode deliveryMode;
   final PaymentMethod? paymentMethod;
+  final PaymentStatus paymentStatus;
   final String deliveryAddress;
   final double missingContainersFee;
   final double deliveryFee;
@@ -33,6 +35,7 @@ class Order {
     OrderDeliveryMethod? deliveryMethod,
     DeliveryMode? deliveryMode,
     this.paymentMethod,
+    this.paymentStatus = PaymentStatus.pending,
     required this.deliveryAddress,
     this.missingContainersFee = 0.0,
     this.deliveryFee = 0.0,
@@ -120,6 +123,7 @@ class Order {
       deliveryMethod: deliveryMethod,
       deliveryMode: deliveryMode,
       paymentMethod: paymentMethod,
+      paymentStatus: paymentStatus,
       deliveryAddress: deliveryAddress,
       missingContainersFee: missingContainersFee,
       deliveryFee: deliveryFee,
@@ -155,6 +159,7 @@ class Order {
       deliveryMethod: newMethod,
       deliveryMode: newMode,
       paymentMethod: paymentMethod ?? this.paymentMethod,
+      paymentStatus: paymentStatus,
       deliveryAddress: deliveryAddress,
       missingContainersFee: missingContainersFee,
       deliveryFee: deliveryFee ?? this.deliveryFee,
@@ -192,6 +197,7 @@ class Order {
       deliveryMethod: newMethod,
       deliveryMode: newMode,
       paymentMethod: paymentMethod,
+      paymentStatus: paymentStatus,
       deliveryAddress: deliveryAddress,
       missingContainersFee: missingContainersFee,
       deliveryFee: deliveryFee,

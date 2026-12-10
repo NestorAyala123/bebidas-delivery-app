@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/router/feature_route_module.dart';
+import '../../../auth/presentation/widgets/role_access_gate.dart';
+import '../../../auth/presentation/widgets/session_gate.dart';
+import '../../../users/domain/entities/role.dart';
 import '../../domain/entities/delivery_destination.dart';
 import '../../domain/entities/geo_coordinates.dart';
 import '../pages/mapa_proximo_page.dart';
@@ -13,8 +16,18 @@ class LocationRoutes implements FeatureRouteModule {
 
   @override
   Map<String, WidgetBuilder> get routes => {
-    mapa: (context) => const MapaProximoPage(),
-    seleccionarDestino: (context) => const SeleccionarDestinoEntregaPage(),
+    mapa: (context) => SessionGate(
+      title: 'Mapa de comercios',
+      builder: (_, _) => const RoleAccessGate(
+        title: 'Mapa de comercios',
+        allowedRoles: {Role.client},
+        child: MapaProximoPage(),
+      ),
+    ),
+    seleccionarDestino: (context) => SessionGate(
+      title: 'Seleccionar destino',
+      builder: (_, _) => const SeleccionarDestinoEntregaPage(),
+    ),
   };
 
   @override
@@ -27,10 +40,13 @@ class LocationRoutes implements FeatureRouteModule {
 
       return MaterialPageRoute<DeliveryDestination?>(
         settings: settings,
-        builder: (context) => SeleccionarDestinoEntregaPage(
-          originStoreCoordinates: origin,
-          storeName: storeName,
-          initialDestination: initialDest,
+        builder: (context) => SessionGate(
+          title: 'Seleccionar destino',
+          builder: (_, _) => SeleccionarDestinoEntregaPage(
+            originStoreCoordinates: origin,
+            storeName: storeName,
+            initialDestination: initialDest,
+          ),
         ),
       );
     }

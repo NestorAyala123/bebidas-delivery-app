@@ -5,8 +5,24 @@ import '../entities/order_delivery_method.dart';
 import '../entities/order_status.dart';
 
 abstract class OrderRepository {
+  /// Crea un pedido.
+  ///
+  /// [returnedContainers]: envases retornables que el cliente devuelve al
+  /// recibir (RN05). En la implementación Supabase la RPC
+  /// `create_order_with_items` lo usa para calcular el depósito faltante
+  /// en el servidor; las implementaciones locales lo ignoran porque el
+  /// importe ya viene congelado en [order.missingContainersFee].
+  ///
+  /// [deliveryDistanceKm]: distancia de entrega en km. Obligatoria para
+  /// modalidades con envío en la RPC (el servidor calcula la tarifa con
+  /// $1.50 + $0.50/km); irrelevante para retiro en local.
+  Future<Result<Order, Failure>> createOrder(
+    Order order, {
+    int returnedContainers = 0,
+    double? deliveryDistanceKm,
+  });
+
   Future<Result<Order, Failure>> getOrderById(String orderId);
-  Future<Result<Order, Failure>> createOrder(Order order);
   Future<Result<Order, Failure>> confirmOrder({
     required String orderId,
     required String storeId,

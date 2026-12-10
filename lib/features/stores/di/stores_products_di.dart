@@ -1,3 +1,5 @@
+import '../../../../core/config/supabase_config.dart';
+import '../../../../core/config/supabase_initializer.dart';
 import '../../../../core/di/service_locator.dart';
 import '../../pricing/application/use_cases/save_price_rule_use_case.dart';
 import '../../returnable_containers/application/use_cases/save_returnable_container_use_case.dart';
@@ -8,31 +10,46 @@ import '../../products/application/use_cases/get_store_catalog_use_case.dart';
 import '../../products/application/use_cases/update_product_availability_use_case.dart';
 import '../../products/domain/repositories/product_repository.dart';
 import '../../products/infrastructure/repositories/in_memory_product_repository.dart';
+import '../../products/infrastructure/repositories/supabase_product_repository.dart';
 import '../../orders/domain/repositories/order_repository.dart';
 import '../../orders/infrastructure/repositories/in_memory_order_repository.dart';
 import '../application/use_cases/save_store_use_case.dart';
 import '../application/use_cases/update_store_status_use_case.dart';
 import '../domain/repositories/store_repository.dart';
 import '../infrastructure/repositories/in_memory_store_repository.dart';
+import '../infrastructure/repositories/supabase_store_repository.dart';
 
 class StoresProductsDi implements FeatureDiModule {
   @override
   void registerDependencies(ServiceLocator locator) {
+    // Orders — InMemory para StoresProducts; OrdersDi lo sobreescribe con
+    // la implementación real. La guarda isRegistered evita duplicados.
     if (!locator.isRegistered<OrderRepository>()) {
       locator.registerLazySingleton<OrderRepository>(
         InMemoryOrderRepository.new,
       );
     }
+
+    // StoreRepository: Supabase en entorno real, InMemory en tests.
     if (!locator.isRegistered<StoreRepository>()) {
-      locator.registerLazySingleton<StoreRepository>(
-        InMemoryStoreRepository.new,
-      );
+      locator.registerLazySingleton<StoreRepository>(() {
+        if (SupabaseConfig.isConfigured) {
+          return SupabaseStoreRepository(SupabaseInitializer.client);
+        }
+        return InMemoryStoreRepository();
+      });
     }
+
+    // Products: Supabase en entorno real, InMemory en tests.
     if (!locator.isRegistered<ProductRepository>()) {
-      locator.registerLazySingleton<ProductRepository>(
-        InMemoryProductRepository.new,
-      );
+      locator.registerLazySingleton<ProductRepository>(() {
+        if (SupabaseConfig.isConfigured) {
+          return SupabaseProductRepository(SupabaseInitializer.client);
+        }
+        return InMemoryProductRepository();
+      });
     }
+
     if (!locator.isRegistered<SaveStoreUseCase>()) {
       locator.registerLazySingleton(
         () => SaveStoreUseCase(locator.get<StoreRepository>()),

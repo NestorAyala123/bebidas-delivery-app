@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../../../core/router/feature_route_module.dart';
 import '../../../auth/presentation/widgets/role_access_gate.dart';
+import '../../../auth/presentation/widgets/session_gate.dart';
 import '../../../users/domain/entities/role.dart';
 import '../pages/client_stores_page.dart';
 import '../pages/store_config_page.dart';
@@ -16,21 +17,37 @@ class StoresRoutes implements FeatureRouteModule {
 
   @override
   Map<String, WidgetBuilder> get routes => {
-    explore: (context) => const ClientStoresPage(),
-    management: (context) => RoleAccessGate(
+    explore: (context) => SessionGate(
+      title: 'Explorar comercios',
+      builder: (_, _) => const RoleAccessGate(
+        title: 'Explorar comercios',
+        allowedRoles: {Role.client},
+        child: ClientStoresPage(),
+      ),
+    ),
+    management: (context) => SessionGate(
       title: 'Administración del comercio',
-      allowedRoles: const {Role.store},
-      child: const StoreManagementPage(),
+      builder: (_, _) => const RoleAccessGate(
+        title: 'Administración del comercio',
+        allowedRoles: {Role.store},
+        child: StoreManagementPage(),
+      ),
     ),
-    orders: (context) => RoleAccessGate(
+    orders: (context) => SessionGate(
       title: 'Pedidos del comercio',
-      allowedRoles: const {Role.store},
-      child: const StoreOrdersPage(),
+      builder: (_, _) => const RoleAccessGate(
+        title: 'Pedidos del comercio',
+        allowedRoles: {Role.store},
+        child: StoreOrdersPage(),
+      ),
     ),
-    config: (context) => RoleAccessGate(
+    config: (context) => SessionGate(
       title: 'Configuración del comercio',
-      allowedRoles: const {Role.store},
-      child: const StoreConfigPage(),
+      builder: (_, _) => const RoleAccessGate(
+        title: 'Configuración del comercio',
+        allowedRoles: {Role.store},
+        child: StoreConfigPage(),
+      ),
     ),
   };
 

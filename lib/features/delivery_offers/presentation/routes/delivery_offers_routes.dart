@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/router/feature_route_module.dart';
+import '../../../auth/presentation/widgets/role_access_gate.dart';
+import '../../../auth/presentation/widgets/session_gate.dart';
+import '../../../users/domain/entities/role.dart';
 import '../../domain/entities/delivery_negotiation.dart';
 import '../pages/historial_entregas_page.dart';
 import '../pages/negociacion_entrega_page.dart';
@@ -12,7 +15,14 @@ class DeliveryOffersRoutes implements FeatureRouteModule {
 
   @override
   Map<String, WidgetBuilder> get routes => {
-    historial: (context) => const HistorialEntregasPage(),
+    historial: (context) => SessionGate(
+      title: 'Historial de entregas',
+      builder: (_, _) => const RoleAccessGate(
+        title: 'Historial de entregas',
+        allowedRoles: {Role.client, Role.store, Role.driver},
+        child: HistorialEntregasPage(),
+      ),
+    ),
   };
 
   @override
@@ -28,8 +38,14 @@ class DeliveryOffersRoutes implements FeatureRouteModule {
       if (negotiationId != null) {
         return MaterialPageRoute<void>(
           settings: settings,
-          builder: (context) =>
-              NegociacionEntregaPage(negotiationId: negotiationId),
+          builder: (context) => SessionGate(
+            title: 'Negociación de entrega',
+            builder: (_, _) => RoleAccessGate(
+              title: 'Negociación de entrega',
+              allowedRoles: const {Role.client, Role.store, Role.driver},
+              child: NegociacionEntregaPage(negotiationId: negotiationId),
+            ),
+          ),
         );
       }
     }

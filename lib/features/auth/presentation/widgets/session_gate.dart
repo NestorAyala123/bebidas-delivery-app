@@ -25,10 +25,17 @@ class SessionGate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final auth = controller ?? sl.get<AuthController>();
+    final auth =
+        controller ??
+        (sl.isRegistered<AuthController>() ? sl.get<AuthController>() : null);
+    if (auth == null) return SignedOutView(title: title);
+
     return ListenableBuilder(
       listenable: auth,
       builder: (context, _) {
+        if (auth.isRestoringSession) {
+          return SessionRestoringView(title: title);
+        }
         final identity = auth.identity;
         if (identity == null) return SignedOutView(title: title);
         return KeyedSubtree(
@@ -38,6 +45,18 @@ class SessionGate extends StatelessWidget {
       },
     );
   }
+}
+
+class SessionRestoringView extends StatelessWidget {
+  final String title;
+
+  const SessionRestoringView({super.key, required this.title});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(title)),
+    body: const Center(child: CircularProgressIndicator()),
+  );
 }
 
 class SignedOutView extends StatelessWidget {

@@ -27,16 +27,17 @@ void main() {
 
   test('registers, restores and logs out a user', () async {
     final registerResult = await RegisterUseCase(repository)(
-      const RegisterRequest(
+      RegisterRequest(
         email: 'new@example.com',
         password: 'password-123',
         name: 'Nuevo usuario',
         role: UserRole.driver,
+        dateOfBirth: DateTime(1998, 5, 10),
       ),
     );
 
     expect(registerResult.isSuccess, isTrue);
-    expect(registerResult.dataOrNull?.role, UserRole.driver);
+    expect(registerResult.dataOrNull?.session?.role, UserRole.driver);
     expect(
       (await GetCurrentUserUseCase(repository)()).dataOrNull?.user.name,
       'Nuevo usuario',

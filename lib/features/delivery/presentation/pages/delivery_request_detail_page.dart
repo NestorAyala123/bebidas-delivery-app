@@ -10,6 +10,7 @@ import '../../../../core/widgets/bd_feedback.dart';
 import '../../../../core/widgets/bd_navigation.dart';
 import '../../../chat/domain/entities/chat_conversation.dart';
 import '../../../chat/presentation/chat_launcher.dart';
+import '../../../payments/presentation/routes/payments_routes.dart';
 import '../../../ratings/domain/entities/rating.dart';
 import '../../../users/domain/entities/identity_contract.dart';
 import '../../../users/domain/entities/role.dart';
@@ -540,6 +541,25 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
           '${_request.originAddress} → ${_request.destinationAddress}',
       userId: widget.identity.id,
       userName: widget.identity.displayName,
+    );
+  }
+
+  void _openDriverPayment() {
+    PaymentsRoutes.openDriverPayment(
+      context,
+      orderId: _request.orderId,
+      identity: widget.identity,
+      deliveryRequestId: _request.id,
+      assignedDriverId: _request.assignedDriverId,
+    );
+  }
+
+  void _openStorePayment() {
+    PaymentsRoutes.openStorePayment(
+      context,
+      orderId: _request.orderId,
+      identity: widget.identity,
+      orderStoreId: _request.storeId,
     );
   }
 
@@ -1102,6 +1122,29 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
             const BdFeedbackBanner(
               tone: BdFeedbackTone.info,
               message: 'Acciones progresivas: no se pueden saltar etapas. Chat disponible solo mientras la asignación esté activa.',
+            ),
+          ],
+          if (isAssignedDriver &&
+              _request.status != DeliveryStatus.pendingOffer &&
+              _request.status != DeliveryStatus.cancelled) ...[
+            const SizedBox(height: AppSpacing.sm),
+            BdSecondaryButton(
+              key: const Key('btn-driver-payment'),
+              label: 'Pago del pedido',
+              icon: Icons.payments_outlined,
+              onPressed: _openDriverPayment,
+            ),
+          ],
+          if (widget.identity.rbacRole == Role.store &&
+              _isOwnerRequester &&
+              _request.assignedDriverId != null &&
+              _request.status != DeliveryStatus.cancelled) ...[
+            const SizedBox(height: AppSpacing.sm),
+            BdSecondaryButton(
+              key: const Key('btn-store-delivery-payment'),
+              label: 'Verificar pago del pedido',
+              icon: Icons.payments_outlined,
+              onPressed: _openStorePayment,
             ),
           ],
           if (_request.status == DeliveryStatus.delivered) ...[

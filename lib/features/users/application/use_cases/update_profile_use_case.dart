@@ -4,6 +4,7 @@ import '../dtos/profile_dtos.dart';
 import '../../domain/entities/identity_contract.dart';
 import '../../domain/entities/role.dart';
 import '../../domain/repositories/user_repository.dart';
+import '../../domain/validators/age_validator.dart';
 
 class UpdateProfileUseCase {
   static const int minNameLength = 2;
@@ -37,6 +38,15 @@ class UpdateProfileUseCase {
     return current.fold(
       onFailure: FailureResult.new,
       onSuccess: (user) async {
+        if (user.dateOfBirth != null &&
+            request.dateOfBirth != null &&
+            !_isSameDate(user.dateOfBirth!, request.dateOfBirth!)) {
+          return const FailureResult(
+            BusinessRuleFailure(
+              'La fecha de nacimiento ya está registrada y no puede modificarse.',
+            ),
+          );
+        }
         final updated = applyProfileUpdate(user, request);
         final saveResult = await repository.updateProfile(updated);
         return saveResult.fold(
@@ -46,6 +56,9 @@ class UpdateProfileUseCase {
       },
     );
   }
+
+  static bool _isSameDate(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
 
   ValidationFailure? _validate(UpdateProfileRequest request) {
     final name = request.displayName.trim();
@@ -59,6 +72,10 @@ class UpdateProfileUseCase {
       return const ValidationFailure(
         'El teléfono debe tener entre 7 y 15 dígitos (puede iniciar con +)',
       );
+    }
+    if (request.dateOfBirth != null) {
+      final ageError = AgeValidator.validateAdultBirthDate(request.dateOfBirth);
+      if (ageError != null) return ValidationFailure(ageError);
     }
     return null;
   }

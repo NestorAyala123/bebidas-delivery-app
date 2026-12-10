@@ -88,6 +88,10 @@ void main() {
           'lucia@ejemplo.com',
         );
         await tester.enterText(
+          find.byKey(const Key('register-birth-date')),
+          '1998-05-15',
+        );
+        await tester.enterText(
           find.byKey(const Key('register-phone')),
           '+593 99 111 2233',
         );

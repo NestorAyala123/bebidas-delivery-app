@@ -1,11 +1,11 @@
 {
-    "name": "bebidas_delivery_app",
-    "short_name": "bebidas_delivery_app",
+    "name": "Bebidas Delivery",
+    "short_name": "Bebidas Delivery",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#F4F6F5",
+    "theme_color": "#124D3B",
+    "description": "Plataforma de pedidos y entregas de bebidas y servicios para eventos.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

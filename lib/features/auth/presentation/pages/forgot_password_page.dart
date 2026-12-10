@@ -3,11 +3,14 @@ import 'package:flutter/material.dart';
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_tokens.dart';
 import '../../../../app/theme/app_typography.dart';
+import '../../../../core/di/service_locator.dart';
 import '../../../../core/widgets/bd_buttons.dart';
 import '../../../../core/widgets/bd_cards.dart';
 import '../../../../core/widgets/bd_feedback.dart';
 import '../../../../core/widgets/bd_navigation.dart';
 import '../../../../core/widgets/bd_text_field.dart';
+import '../../application/use_cases/send_password_reset_use_case.dart';
+import '../../domain/validators/email_validator.dart';
 import 'login_page.dart';
 
 /// Pantalla `AUTH-03`: recuperación de contraseña con confirmación integrada.
@@ -26,6 +29,8 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
   bool _sent = false;
+  bool _isLoading = false;
+  String? _errorMessage;
   int _attempts = 0;
 
   @override
@@ -34,18 +39,41 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _requestReset({required bool isResend}) async {
+    if (_isLoading) return;
+    if (isResend && _attempts >= _maxResendAttempts) return;
     if (!_formKey.currentState!.validate()) return;
+
     setState(() {
-      _sent = true;
-      _attempts = 1;
+      _isLoading = true;
+      _errorMessage = null;
     });
+
+    final result = await sl.get<SendPasswordResetUseCase>()(
+      _emailController.text,
+    );
+    if (!mounted) return;
+
+    result.fold(
+      onSuccess: (_) {
+        setState(() {
+          _isLoading = false;
+          _sent = true;
+          _attempts = isResend ? _attempts + 1 : 1;
+        });
+      },
+      onFailure: (failure) {
+        setState(() {
+          _isLoading = false;
+          _errorMessage = failure.message;
+        });
+      },
+    );
   }
 
-  void _resend() {
-    if (_attempts >= _maxResendAttempts) return;
-    setState(() => _attempts++);
-  }
+  Future<void> _submit() => _requestReset(isResend: false);
+
+  Future<void> _resend() => _requestReset(isResend: true);
 
   void _backToLogin() {
     if (Navigator.canPop(context)) {
@@ -99,18 +127,28 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                             prefixIcon: Icons.email_outlined,
                             onFieldSubmitted: (_) => _submit(),
                             validator: (value) {
-                              final email = value?.trim() ?? '';
-                              if (email.isEmpty || !email.contains('@')) {
+                              if (!EmailValidator.isValid(value ?? '')) {
                                 return 'Ingresa un correo válido';
                               }
                               return null;
                             },
                           ),
+                          if (_errorMessage != null) ...[
+                            const SizedBox(height: AppSpacing.md),
+                            BdFeedbackBanner(
+                              key: const Key('recovery-error-banner'),
+                              message: _errorMessage!,
+                              tone: BdFeedbackTone.error,
+                            ),
+                          ],
                           const SizedBox(height: AppSpacing.lg),
                           BdPrimaryButton(
-                            label: 'Solicitar recuperación',
+                            label: _isLoading
+                                ? 'Enviando...'
+                                : 'Solicitar recuperación',
                             icon: Icons.mark_email_read_outlined,
-                            onPressed: _submit,
+                            isLoading: _isLoading,
+                            onPressed: _isLoading ? null : _submit,
                           ),
                           const SizedBox(height: AppSpacing.sm),
                           BdSecondaryButton(
@@ -143,9 +181,13 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
                           ),
                           const SizedBox(height: AppSpacing.sm),
                           BdSecondaryButton(
-                            label: 'Solicitar de nuevo',
+                            label: _isLoading
+                                ? 'Reenviando...'
+                                : 'Solicitar de nuevo',
                             fullWidth: false,
-                            onPressed: limitReached ? null : _resend,
+                            onPressed: (limitReached || _isLoading)
+                                ? null
+                                : _resend,
                           ),
                         ],
                       ),

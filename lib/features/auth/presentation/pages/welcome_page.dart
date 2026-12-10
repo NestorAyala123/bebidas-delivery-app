@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../app/theme/app_colors.dart';
@@ -10,7 +11,11 @@ import '../../../location/presentation/routes/location_routes.dart';
 import '../routes/auth_routes.dart';
 
 class WelcomePage extends StatelessWidget {
-  const WelcomePage({super.key});
+  /// Permite controlar la visibilidad de los accesos directos de exploración;
+  /// por defecto se ocultan en builds release (`!kReleaseMode`).
+  final bool? showDemoShortcuts;
+
+  const WelcomePage({super.key, this.showDemoShortcuts});
 
   @override
   Widget build(BuildContext context) {
@@ -137,89 +142,94 @@ class WelcomePage extends StatelessWidget {
                         },
                       ),
                     ),
-                    const SizedBox(height: AppSpacing.xl),
-                    Text('Explora la plataforma', style: AppTypography.title),
-                    const SizedBox(height: AppSpacing.xs),
-                    Text(
-                      'Elige una sección para conocer sus herramientas.',
-                      style: AppTypography.helper,
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    LayoutBuilder(
-                      builder: (context, gridConstraints) {
-                        final columns = gridConstraints.maxWidth >= 560 ? 2 : 1;
-                        final itemWidth = columns == 2
-                            ? (gridConstraints.maxWidth - AppSpacing.md) / 2
-                            : gridConstraints.maxWidth;
-                        final shortcuts = [
-                          _ShortcutData(
-                            icon: Icons.storefront_outlined,
-                            title: 'Administrar comercios',
-                            onTap: () =>
-                                Navigator.pushNamed(context, '/stores'),
-                          ),
-                          _ShortcutData(
-                            icon: Icons.map_outlined,
-                            title: 'Ver mapa de comercios cercanos',
-                            onTap: () => Navigator.pushNamed(
-                              context,
-                              LocationRoutes.mapa,
+                    if (showDemoShortcuts ?? !kReleaseMode) ...[
+                      const SizedBox(height: AppSpacing.xl),
+                      Text('Explora la plataforma', style: AppTypography.title),
+                      const SizedBox(height: AppSpacing.xs),
+                      Text(
+                        'Elige una sección para conocer sus herramientas.',
+                        style: AppTypography.helper,
+                      ),
+                      const SizedBox(height: AppSpacing.lg),
+                      LayoutBuilder(
+                        builder: (context, gridConstraints) {
+                          final columns = gridConstraints.maxWidth >= 560
+                              ? 2
+                              : 1;
+                          final itemWidth = columns == 2
+                              ? (gridConstraints.maxWidth - AppSpacing.md) / 2
+                              : gridConstraints.maxWidth;
+                          final shortcuts = [
+                            _ShortcutData(
+                              icon: Icons.storefront_outlined,
+                              title: 'Administrar comercios',
+                              onTap: () =>
+                                  Navigator.pushNamed(context, '/stores'),
                             ),
-                          ),
-                          _ShortcutData(
-                            icon: Icons.celebration_outlined,
-                            title: 'Servicios para Eventos',
-                            onTap: () =>
-                                Navigator.pushNamed(context, '/eventos'),
-                          ),
-                          _ShortcutData(
-                            icon: Icons.forum_outlined,
-                            title: 'Chat y avisos',
-                            onTap: () => Navigator.pushNamed(context, '/chat'),
-                          ),
-                          _ShortcutData(
-                            icon: Icons.receipt_long_outlined,
-                            title: 'Mis pedidos',
-                            onTap: () =>
-                                Navigator.pushNamed(context, '/pedidos'),
-                          ),
-                          _ShortcutData(
-                            icon: Icons.handshake_outlined,
-                            title: 'Negociar entrega',
-                            onTap: () => Navigator.pushNamed(
-                              context,
-                              '/entregas/negociacion',
-                              arguments: 'req-demo-01',
+                            _ShortcutData(
+                              icon: Icons.map_outlined,
+                              title: 'Ver mapa de comercios cercanos',
+                              onTap: () => Navigator.pushNamed(
+                                context,
+                                LocationRoutes.mapa,
+                              ),
                             ),
-                          ),
-                          _ShortcutData(
-                            icon: Icons.history_outlined,
-                            title: 'Historial de entregas',
-                            onTap: () => Navigator.pushNamed(
-                              context,
-                              '/entregas/historial',
+                            _ShortcutData(
+                              icon: Icons.celebration_outlined,
+                              title: 'Servicios para Eventos',
+                              onTap: () =>
+                                  Navigator.pushNamed(context, '/eventos'),
                             ),
-                          ),
-                        ];
+                            _ShortcutData(
+                              icon: Icons.forum_outlined,
+                              title: 'Chat y avisos',
+                              onTap: () =>
+                                  Navigator.pushNamed(context, '/chat'),
+                            ),
+                            _ShortcutData(
+                              icon: Icons.receipt_long_outlined,
+                              title: 'Mis pedidos',
+                              onTap: () =>
+                                  Navigator.pushNamed(context, '/pedidos'),
+                            ),
+                            _ShortcutData(
+                              icon: Icons.handshake_outlined,
+                              title: 'Negociar entrega',
+                              onTap: () => Navigator.pushNamed(
+                                context,
+                                '/entregas/negociacion',
+                                arguments: 'req-demo-01',
+                              ),
+                            ),
+                            _ShortcutData(
+                              icon: Icons.history_outlined,
+                              title: 'Historial de entregas',
+                              onTap: () => Navigator.pushNamed(
+                                context,
+                                '/entregas/historial',
+                              ),
+                            ),
+                          ];
 
-                        return Wrap(
-                          spacing: AppSpacing.md,
-                          runSpacing: AppSpacing.md,
-                          children: shortcuts
-                              .map(
-                                (item) => SizedBox(
-                                  width: itemWidth,
-                                  child: _WelcomeShortcut(
-                                    icon: item.icon,
-                                    title: item.title,
-                                    onTap: item.onTap,
+                          return Wrap(
+                            spacing: AppSpacing.md,
+                            runSpacing: AppSpacing.md,
+                            children: shortcuts
+                                .map(
+                                  (item) => SizedBox(
+                                    width: itemWidth,
+                                    child: _WelcomeShortcut(
+                                      icon: item.icon,
+                                      title: item.title,
+                                      onTap: item.onTap,
+                                    ),
                                   ),
-                                ),
-                              )
-                              .toList(),
-                        );
-                      },
-                    ),
+                                )
+                                .toList(),
+                          );
+                        },
+                      ),
+                    ],
                     const SizedBox(height: AppSpacing.xl),
                   ],
                 ),

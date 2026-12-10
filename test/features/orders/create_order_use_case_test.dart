@@ -83,7 +83,11 @@ class _FakeOrderRepository implements OrderRepository {
   Order? savedOrder;
 
   @override
-  Future<Result<Order, Failure>> createOrder(Order order) async {
+  Future<Result<Order, Failure>> createOrder(
+    Order order, {
+    int returnedContainers = 0,
+    double? deliveryDistanceKm,
+  }) async {
     savedOrder = order;
     return Success(order);
   }

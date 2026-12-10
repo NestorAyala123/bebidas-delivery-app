@@ -20,6 +20,7 @@ import '../../../location/presentation/routes/location_routes.dart';
 import '../../../notifications/presentation/routes/notifications_routes.dart';
 import '../../../users/domain/entities/app_user.dart';
 import '../../../users/domain/entities/identity_contract.dart';
+import '../../../users/domain/validators/age_validator.dart';
 import '../state/auth_controller.dart';
 import '../widgets/role_bottom_bar.dart';
 import 'edit_profile_page.dart';
@@ -37,6 +38,8 @@ class ProfilePage extends StatefulWidget {
 
 class _ProfilePageState extends State<ProfilePage> {
   DeliveryDestination? _savedDestination;
+  bool _checkingEmail = false;
+  bool _resendingEmail = false;
 
   @override
   Widget build(BuildContext context) {
@@ -161,13 +164,81 @@ class _ProfilePageState extends State<ProfilePage> {
                             ),
                             const Divider(height: AppSpacing.xl),
                             _ProfileInfoRow(
+                              icon: user.emailVerified
+                                  ? Icons.verified_outlined
+                                  : Icons.mark_email_unread_outlined,
+                              label: 'Verificación de correo',
+                              value: user.emailVerified
+                                  ? 'Correo verificado'
+                                  : 'Pendiente de confirmación',
+                            ),
+                            const Divider(height: AppSpacing.xl),
+                            _ProfileInfoRow(
                               icon: Icons.phone_outlined,
                               label: 'Teléfono',
                               value: user.phoneNumber ?? 'No agregado todavía',
                             ),
+                            const Divider(height: AppSpacing.xl),
+                            _ProfileInfoRow(
+                              icon: Icons.cake_outlined,
+                              label: 'Fecha de nacimiento',
+                              value: user.dateOfBirth != null
+                                  ? AgeValidator.formatIsoDate(
+                                      user.dateOfBirth!,
+                                    )
+                                  : 'Pendiente (+18 requerido para pedir)',
+                            ),
                           ],
                         ),
                       ),
+                      if (!user.emailVerified) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        BdFeedbackBanner(
+                          key: const Key('profile-email-unverified-banner'),
+                          title: 'Confirma tu correo electrónico',
+                          message:
+                              'Verifica tu bandeja de entrada para confirmar tu '
+                              'correo.',
+                          tone: BdFeedbackTone.info,
+                          action: Wrap(
+                            spacing: AppSpacing.sm,
+                            runSpacing: AppSpacing.sm,
+                            children: [
+                              BdSecondaryButton(
+                                key: const Key('profile-check-email-btn'),
+                                label: _checkingEmail
+                                    ? 'Verificando...'
+                                    : 'Ya confirmé',
+                                fullWidth: false,
+                                onPressed: _checkingEmail
+                                    ? null
+                                    : () => _checkEmail(context, controller),
+                              ),
+                              BdSecondaryButton(
+                                key: const Key('profile-resend-email-btn'),
+                                label: _resendingEmail
+                                    ? 'Enviando...'
+                                    : 'Reenviar correo',
+                                fullWidth: false,
+                                onPressed: _resendingEmail
+                                    ? null
+                                    : () => _resendEmail(context, controller),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                      if (user.isClient && user.dateOfBirth == null) ...[
+                        const SizedBox(height: AppSpacing.md),
+                        BdFeedbackBanner(
+                          key: const Key('profile-birth-date-missing-banner'),
+                          title: 'Completa tu mayoría de edad (+18)',
+                          message:
+                              'Debes registrar tu fecha de nacimiento en tu '
+                              'perfil para poder realizar pedidos.',
+                          tone: BdFeedbackTone.warning,
+                        ),
+                      ],
                       const SizedBox(height: AppSpacing.md),
                       BdPrimaryButton(
                         label: 'Editar perfil',
@@ -338,6 +409,62 @@ class _ProfilePageState extends State<ProfilePage> {
           identity: IdentityContract.fromUser(user),
         ),
       ),
+    );
+  }
+
+  Future<void> _checkEmail(
+    BuildContext context,
+    AuthController controller,
+  ) async {
+    setState(() => _checkingEmail = true);
+    final result = await controller.checkEmailVerified();
+    if (!mounted) return;
+    setState(() => _checkingEmail = false);
+    if (!context.mounted) return;
+    result.fold(
+      onSuccess: (verified) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                verified
+                    ? 'Correo verificado correctamente.'
+                    : 'Tu correo aún no aparece como confirmado.',
+              ),
+            ),
+          );
+      },
+      onFailure: (failure) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(failure.message)));
+      },
+    );
+  }
+
+  Future<void> _resendEmail(
+    BuildContext context,
+    AuthController controller,
+  ) async {
+    setState(() => _resendingEmail = true);
+    final result = await controller.resendEmailVerification();
+    if (!mounted) return;
+    setState(() => _resendingEmail = false);
+    if (!context.mounted) return;
+    result.fold(
+      onSuccess: (_) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(content: Text('Correo de verificación reenviado.')),
+          );
+      },
+      onFailure: (failure) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(content: Text(failure.message)));
+      },
     );
   }
 

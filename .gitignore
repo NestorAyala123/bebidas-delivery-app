@@ -1,3 +1,7 @@
+# Supabase environment files (contain credentials — never commit)
+supabase.*.json
+*.supabase.json
+
 # Miscellaneous
 *.class
 *.log

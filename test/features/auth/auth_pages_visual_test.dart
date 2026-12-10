@@ -11,6 +11,7 @@ import 'package:bebidas_delivery_app/features/auth/presentation/pages/profile_pa
 import 'package:bebidas_delivery_app/features/auth/presentation/pages/register_page.dart';
 import 'package:bebidas_delivery_app/features/auth/presentation/state/auth_controller.dart';
 import 'package:bebidas_delivery_app/features/users/di/users_di.dart';
+import 'package:bebidas_delivery_app/features/users/domain/entities/app_user.dart';
 
 void main() {
   setUp(() async {
@@ -46,7 +47,7 @@ void main() {
     expect(tester.widget<TextField>(textField).obscureText, isFalse);
   });
 
-  testWidgets('register role cards create an account with selected role', (
+  testWidgets('register creates a client account with adult birth date', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -56,13 +57,23 @@ void main() {
       ),
     );
 
+    expect(
+      find.byKey(const Key('register-client-role-notice')),
+      findsOneWidget,
+    );
+    expect(find.text('Repartidor'), findsNothing);
+
     await tester.enterText(
       find.byKey(const Key('register-name')),
-      'Tienda Nueva',
+      'Cliente Nuevo',
     );
     await tester.enterText(
       find.byKey(const Key('register-email')),
-      'tienda@example.com',
+      'cliente.nuevo@example.com',
+    );
+    await tester.enterText(
+      find.byKey(const Key('register-birth-date')),
+      '1998-05-15',
     );
     await tester.enterText(
       find.byKey(const Key('register-password')),
@@ -72,16 +83,18 @@ void main() {
       find.byKey(const Key('register-confirm-password')),
       'password123',
     );
-    await tester.ensureVisible(find.text('Comercio'));
-    await tester.tap(find.text('Comercio'));
     await tester.ensureVisible(find.byKey(const Key('register-terms')));
     await tester.tap(find.byKey(const Key('register-terms')));
     await tester.ensureVisible(find.text('Crear mi cuenta'));
     await tester.tap(find.text('Crear mi cuenta'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Comercio'), findsOneWidget);
-    expect(sl.get<AuthController>().session?.role.name, 'store');
+    expect(find.text('Cliente'), findsOneWidget);
+    expect(sl.get<AuthController>().session?.role, UserRole.client);
+    expect(
+      sl.get<AuthController>().session?.user.dateOfBirth,
+      DateTime(1998, 5, 15),
+    );
   });
 
   testWidgets('edit profile updates the profile and confirms success', (
@@ -104,6 +117,7 @@ void main() {
         },
       ),
     );
+    await tester.ensureVisible(find.text('Editar perfil'));
     await tester.tap(find.text('Editar perfil'));
     await tester.pumpAndSettle();
 
@@ -115,6 +129,7 @@ void main() {
       find.byKey(const Key('edit-profile-phone')),
       '+593991112233',
     );
+    await tester.ensureVisible(find.text('Guardar cambios'));
     await tester.tap(find.text('Guardar cambios'));
     await tester.pumpAndSettle();
 

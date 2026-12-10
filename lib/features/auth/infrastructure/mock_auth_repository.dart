@@ -2,13 +2,13 @@ import '../../../core/errors/failures.dart';
 import '../../../core/result/result.dart';
 import '../../users/domain/entities/app_user.dart';
 import '../../users/infrastructure/in_memory_user_repository.dart';
+import '../domain/entities/register_outcome.dart';
 import '../domain/entities/user_session.dart';
 import '../domain/repositories/auth_repository.dart';
 
-/// In-memory adapter for local development and tests. Replace with Firebase/API.
-///
-/// Credentials live here; user data lives in [InMemoryUserRepository] so that
-/// profile edits survive a logout/login cycle.
+/// Adaptador en memoria para desarrollo local y pruebas unitarias.
+/// Implementa el contrato completo de [AuthRepository].
+/// No usa red ni credenciales reales.
 class MockAuthRepository implements AuthRepository {
   final InMemoryUserRepository users;
   final Map<String, String> _passwords = {
@@ -16,9 +16,24 @@ class MockAuthRepository implements AuthRepository {
   };
   UserSession? _session;
 
+  /// Registros de llamadas para pruebas: permite verificar interacciones.
+  final List<String> passwordResetRequests = [];
+  bool _emailVerified = false;
+  bool _requireEmailConfirmationOnRegister = false;
+
   MockAuthRepository({InMemoryUserRepository? users})
     : users =
           users ?? InMemoryUserRepository(MockAccounts.all.map((a) => a.user));
+
+  /// Permite configurar el estado de verificación de correo en pruebas.
+  void setEmailVerified({required bool verified}) {
+    _emailVerified = verified;
+  }
+
+  /// Simula un backend que exige confirmar correo antes de emitir sesión.
+  void setRequireEmailConfirmationOnRegister({required bool require}) {
+    _requireEmailConfirmationOnRegister = require;
+  }
 
   @override
   Future<Result<UserSession, Failure>> login({
@@ -37,11 +52,12 @@ class MockAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<Result<UserSession, Failure>> register({
+  Future<Result<RegisterOutcome, Failure>> register({
     required String email,
     required String password,
     required String name,
     required UserRole role,
+    DateTime? dateOfBirth,
   }) async {
     final normalizedEmail = email.trim().toLowerCase();
     if (name.trim().isEmpty || normalizedEmail.isEmpty) {
@@ -57,12 +73,30 @@ class MockAuthRepository implements AuthRepository {
       email: normalizedEmail,
       name: name.trim(),
       role: role,
+      dateOfBirth: dateOfBirth,
+      emailVerified: !_requireEmailConfirmationOnRegister,
       createdAt: DateTime.now(),
     );
     users.add(user);
     _passwords[normalizedEmail] = password;
+    if (_requireEmailConfirmationOnRegister) {
+      _session = null;
+      return Success(
+        RegisterOutcome(
+          email: normalizedEmail,
+          session: null,
+          requiresEmailConfirmation: true,
+        ),
+      );
+    }
     _session = _sessionFor(user);
-    return Success(_session!);
+    return Success(
+      RegisterOutcome(
+        email: normalizedEmail,
+        session: _session,
+        requiresEmailConfirmation: false,
+      ),
+    );
   }
 
   @override
@@ -74,6 +108,26 @@ class MockAuthRepository implements AuthRepository {
   @override
   Future<Result<UserSession?, Failure>> getCurrentSession() async =>
       Success(_session);
+
+  @override
+  Future<Result<void, Failure>> sendPasswordResetEmail(String email) async {
+    // Registra la solicitud para verificación en pruebas.
+    // Nunca revela si el correo existe (anti-enumeración).
+    passwordResetRequests.add(email.trim().toLowerCase());
+    return const Success(null);
+  }
+
+  @override
+  Future<Result<bool, Failure>> isEmailVerified() async =>
+      Success(_emailVerified);
+
+  @override
+  Future<Result<void, Failure>> resendEmailVerification() async {
+    if (_session == null) {
+      return const FailureResult(UnauthorizedFailure('No hay sesión activa.'));
+    }
+    return const Success(null);
+  }
 
   UserSession _sessionFor(AppUser user) => UserSession(
     userId: user.id,

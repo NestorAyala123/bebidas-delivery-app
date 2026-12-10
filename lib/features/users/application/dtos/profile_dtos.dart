@@ -4,8 +4,13 @@ import '../../domain/entities/identity_contract.dart';
 class UpdateProfileRequest {
   final String displayName;
   final String? phoneNumber;
+  final DateTime? dateOfBirth;
 
-  const UpdateProfileRequest({required this.displayName, this.phoneNumber});
+  const UpdateProfileRequest({
+    required this.displayName,
+    this.phoneNumber,
+    this.dateOfBirth,
+  });
 }
 
 class IdentityResponse {
@@ -18,12 +23,9 @@ class IdentityResponse {
 
 AppUser applyProfileUpdate(AppUser user, UpdateProfileRequest request) {
   final phone = request.phoneNumber?.trim();
-  return AppUser(
-    id: user.id,
-    email: user.email,
+  return user.copyWith(
     name: request.displayName.trim(),
-    phoneNumber: phone == null || phone.isEmpty ? null : phone,
-    role: user.role,
-    createdAt: user.createdAt,
+    phoneNumber: (phone == null || phone.isEmpty) ? null : phone,
+    dateOfBirth: user.dateOfBirth ?? request.dateOfBirth,
   );
 }

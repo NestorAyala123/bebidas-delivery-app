@@ -102,7 +102,11 @@ class InMemoryOrderRepository implements OrderRepository {
   }
 
   @override
-  Future<Result<Order, Failure>> createOrder(Order order) async {
+  Future<Result<Order, Failure>> createOrder(
+    Order order, {
+    int returnedContainers = 0,
+    double? deliveryDistanceKm,
+  }) async {
     _orders[order.id] = order;
     return Success<Order, Failure>(order);
   }

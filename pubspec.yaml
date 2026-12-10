@@ -38,6 +38,9 @@ dependencies:
   flutter_map: ^8.3.2
   latlong2: ^0.10.1
 
+  # Backend: Supabase (Auth, Database, Storage, Realtime)
+  supabase_flutter: ^2.18.3
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

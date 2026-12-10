@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../app/theme/app_colors.dart';
@@ -21,7 +22,11 @@ import 'register_page.dart';
 class LoginPage extends StatefulWidget {
   static const route = '/login';
 
-  const LoginPage({super.key});
+  /// Permite forzar la visibilidad del bloque demo en pruebas; por defecto se
+  /// oculta automáticamente en builds release (`!kReleaseMode`).
+  final bool? showDemoAccess;
+
+  const LoginPage({super.key, this.showDemoAccess});
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -211,50 +216,52 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: AppSpacing.lg),
-                  BdCard(
-                    backgroundColor: AppColors.surface,
-                    child: ListenableBuilder(
-                      listenable: _controller,
-                      builder: (context, _) {
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              'ACCESO DEMOSTRATIVO POR ROL',
-                              style: AppTypography.label.copyWith(
-                                color: AppColors.textSecondary,
-                                letterSpacing: 0.5,
-                              ),
-                            ),
-                            const SizedBox(height: AppSpacing.sm),
-                            ...MockAccounts.all.map(
-                              (account) => Padding(
-                                padding: const EdgeInsets.only(
-                                  bottom: AppSpacing.sm,
+                  if (widget.showDemoAccess ?? !kReleaseMode) ...[
+                    const SizedBox(height: AppSpacing.lg),
+                    BdCard(
+                      backgroundColor: AppColors.surface,
+                      child: ListenableBuilder(
+                        listenable: _controller,
+                        builder: (context, _) {
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                'ACCESO DEMOSTRATIVO POR ROL',
+                                style: AppTypography.label.copyWith(
+                                  color: AppColors.textSecondary,
+                                  letterSpacing: 0.5,
                                 ),
-                                child: BdSecondaryButton(
-                                  key: Key(
-                                    'demo-login-${account.user.role.name}',
+                              ),
+                              const SizedBox(height: AppSpacing.sm),
+                              ...MockAccounts.all.map(
+                                (account) => Padding(
+                                  padding: const EdgeInsets.only(
+                                    bottom: AppSpacing.sm,
                                   ),
-                                  label: _demoLabel(account.user.role),
-                                  icon: _demoIcon(account.user.role),
-                                  onPressed: _controller.isLoading
-                                      ? null
-                                      : () => _loginWithDemo(account),
+                                  child: BdSecondaryButton(
+                                    key: Key(
+                                      'demo-login-${account.user.role.name}',
+                                    ),
+                                    label: _demoLabel(account.user.role),
+                                    icon: _demoIcon(account.user.role),
+                                    onPressed: _controller.isLoading
+                                        ? null
+                                        : () => _loginWithDemo(account),
+                                  ),
                                 ),
                               ),
-                            ),
-                            Text(
-                              'Accesos de prueba con roles separados. Para '
-                              'cambiar de rol debes cerrar sesión.',
-                              style: AppTypography.helper,
-                            ),
-                          ],
-                        );
-                      },
+                              Text(
+                                'Accesos de prueba con roles separados. Para '
+                                'cambiar de rol debes cerrar sesión.',
+                                style: AppTypography.helper,
+                              ),
+                            ],
+                          );
+                        },
+                      ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),

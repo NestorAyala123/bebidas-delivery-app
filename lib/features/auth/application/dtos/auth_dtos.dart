@@ -12,11 +12,13 @@ class RegisterRequest {
   final String password;
   final String name;
   final UserRole role;
+  final DateTime? dateOfBirth;
 
   const RegisterRequest({
     required this.email,
     required this.password,
     required this.name,
     this.role = UserRole.client,
+    this.dateOfBirth,
   });
 }

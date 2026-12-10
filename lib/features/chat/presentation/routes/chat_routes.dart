@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/router/feature_route_module.dart';
+import '../../../auth/presentation/widgets/session_gate.dart';
 import '../../domain/entities/chat_conversation.dart';
 import '../pages/chat_page.dart';
 import '../pages/conversations_page.dart';
@@ -14,7 +15,10 @@ class ChatRoutes implements FeatureRouteModule {
 
   @override
   Map<String, WidgetBuilder> get routes => {
-    conversations: (context) => const ConversationsPage(),
+    conversations: (context) => SessionGate(
+      title: 'Mensajes',
+      builder: (_, _) => const ConversationsPage(),
+    ),
   };
 
   @override
@@ -24,7 +28,10 @@ class ChatRoutes implements FeatureRouteModule {
       if (args is! ChatPageArguments) return null;
       return MaterialPageRoute<void>(
         settings: settings,
-        builder: (context) => ChatPage(arguments: args),
+        builder: (context) => SessionGate(
+          title: 'Chat',
+          builder: (_, _) => ChatPage(arguments: args),
+        ),
       );
     }
 
@@ -33,7 +40,10 @@ class ChatRoutes implements FeatureRouteModule {
       if (conversation != null) {
         return MaterialPageRoute<void>(
           settings: settings,
-          builder: (context) => ChatPage(conversation: conversation),
+          builder: (context) => SessionGate(
+            title: 'Chat',
+            builder: (_, _) => ChatPage(conversation: conversation),
+          ),
         );
       }
     }

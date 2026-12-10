@@ -384,8 +384,7 @@ class _SeleccionarDestinoEntregaPageState
                       TileLayer(
                         urlTemplate:
                             'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                        userAgentPackageName:
-                            'com.example.bebidas_delivery_app',
+                        userAgentPackageName: 'ec.bebidasdelivery.app',
                       ),
                       MarkerLayer(
                         markers: [

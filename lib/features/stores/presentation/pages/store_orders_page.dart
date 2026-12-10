@@ -16,6 +16,8 @@ import '../../../orders/domain/entities/order.dart';
 import '../../../orders/domain/entities/order_status.dart';
 import '../../../orders/domain/repositories/order_repository.dart';
 import '../../../orders/presentation/widgets/store_order_detail_card.dart';
+import '../../../payments/presentation/routes/payments_routes.dart';
+import '../../../users/domain/entities/identity_contract.dart';
 import '../../domain/entities/store.dart';
 import '../../domain/repositories/store_repository.dart';
 
@@ -180,6 +182,20 @@ class _StoreOrdersPageState extends State<StoreOrdersPage> {
 
   void _showFailure(Failure failure) => _showMessage(failure.message);
 
+  Future<void> _openPayment(Order order) {
+    final session = _session;
+    if (session == null) return Future.value();
+    return PaymentsRoutes.openStorePayment(
+      context,
+      orderId: order.id,
+      identity: IdentityContract.fromUser(session.user),
+      orderStoreId: order.storeId,
+      authorizedStoreId: _selectedStore?.id,
+      orderTotal: order.total,
+      expectedMethod: order.paymentMethod,
+    );
+  }
+
   void _showMessage(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -263,24 +279,37 @@ class _StoreOrdersPageState extends State<StoreOrdersPage> {
                         workingOrderId: _workingOrderId,
                         statusLabelBuilder: _statusLabel,
                         actionsBuilder: (order) {
-                          if (order.status != OrderStatus.created) {
-                            return const [];
+                          if (order.status == OrderStatus.created) {
+                            return [
+                              BdPrimaryButton(
+                                label: 'Aceptar pedido',
+                                icon: Icons.check_outlined,
+                                fullWidth: false,
+                                onPressed: () => _confirmOrder(order),
+                              ),
+                              BdSecondaryButton(
+                                label: 'Rechazar',
+                                icon: Icons.close_outlined,
+                                foregroundColor: AppColors.error,
+                                fullWidth: false,
+                                onPressed: () => _rejectOrder(order),
+                              ),
+                            ];
                           }
-                          return [
-                            BdPrimaryButton(
-                              label: 'Aceptar pedido',
-                              icon: Icons.check_outlined,
-                              fullWidth: false,
-                              onPressed: () => _confirmOrder(order),
-                            ),
-                            BdSecondaryButton(
-                              label: 'Rechazar',
-                              icon: Icons.close_outlined,
-                              foregroundColor: AppColors.error,
-                              fullWidth: false,
-                              onPressed: () => _rejectOrder(order),
-                            ),
-                          ];
+                          if (order.status != OrderStatus.rejected &&
+                              order.status != OrderStatus.cancelled &&
+                              _session != null) {
+                            return [
+                              BdSecondaryButton(
+                                key: Key('stores-manage-payment-${order.id}'),
+                                label: 'Gestionar pago',
+                                icon: Icons.payments_outlined,
+                                fullWidth: false,
+                                onPressed: () => _openPayment(order),
+                              ),
+                            ];
+                          }
+                          return const [];
                         },
                       ),
                     const SizedBox(height: AppSpacing.xl),

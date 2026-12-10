@@ -12,8 +12,10 @@ import '../../../auth/domain/entities/user_session.dart';
 import '../../../auth/presentation/widgets/role_bottom_bar.dart';
 import '../../../chat/presentation/widgets/chat_inbox_button.dart';
 import '../../../delivery/presentation/routes/delivery_routes.dart';
+import '../../../payments/presentation/routes/payments_routes.dart';
 import '../../../stores/domain/entities/store.dart';
 import '../../../stores/domain/repositories/store_repository.dart';
+import '../../../users/domain/entities/identity_contract.dart';
 import '../../application/use_cases/confirm_order_use_case.dart';
 import '../../application/use_cases/get_store_orders_use_case.dart';
 import '../../application/use_cases/reject_order_use_case.dart';
@@ -156,6 +158,17 @@ class _StoreOrdersPageState extends State<StoreOrdersPage> {
     ),
   );
 
+  Future<void> _openPayment(Order order) {
+    return PaymentsRoutes.openStorePayment(
+      context,
+      orderId: order.id,
+      identity: IdentityContract.fromUser(widget.session.user),
+      orderStoreId: order.storeId,
+      orderTotal: order.total,
+      expectedMethod: order.paymentMethod,
+    );
+  }
+
   Future<void> _runAction(
     String orderId,
     Future<Result<Order, Failure>> Function() action,
@@ -252,95 +265,116 @@ class _StoreOrdersPageState extends State<StoreOrdersPage> {
     );
   }
 
-  List<Widget> _actions(Order order) => switch (order.status) {
-    OrderStatus.created => [
-      BdPrimaryButton(
-        label: 'Aceptar pedido',
-        icon: Icons.check_outlined,
-        fullWidth: false,
-        onPressed: () => _confirm(order),
-      ),
-      BdSecondaryButton(
-        label: 'Rechazar',
-        icon: Icons.close_outlined,
-        foregroundColor: AppColors.error,
-        fullWidth: false,
-        onPressed: () => _reject(order),
-      ),
-    ],
-    OrderStatus.confirmed => [
-      BdPrimaryButton(
-        label: 'Iniciar preparación',
-        icon: Icons.local_drink_outlined,
-        fullWidth: false,
-        onPressed: () => _advance(order, OrderStatus.preparing),
-      ),
-      if (order.deliveryMethod == OrderDeliveryMethod.externalDelivery)
+  List<Widget> _actions(Order order) {
+    final baseActions = switch (order.status) {
+      OrderStatus.created => [
+        BdPrimaryButton(
+          label: 'Aceptar pedido',
+          icon: Icons.check_outlined,
+          fullWidth: false,
+          onPressed: () => _confirm(order),
+        ),
         BdSecondaryButton(
-          label: 'Ver ofertas de delivery',
-          icon: Icons.delivery_dining_outlined,
+          label: 'Rechazar',
+          icon: Icons.close_outlined,
+          foregroundColor: AppColors.error,
           fullWidth: false,
-          onPressed: () => Navigator.pushNamed(context, DeliveryRoutes.offers),
-        ),
-    ],
-    OrderStatus.preparing => switch (order.deliveryMethod) {
-      OrderDeliveryMethod.pickup => [
-        BdPrimaryButton(
-          label: 'Listo para retirar',
-          icon: Icons.storefront_outlined,
-          fullWidth: false,
-          onPressed: () => _advance(order, OrderStatus.readyForPickup),
+          onPressed: () => _reject(order),
         ),
       ],
-      OrderDeliveryMethod.storeDelivery => [
+      OrderStatus.confirmed => [
         BdPrimaryButton(
-          label: 'Listo para entrega',
-          icon: Icons.delivery_dining_outlined,
+          label: 'Iniciar preparación',
+          icon: Icons.local_drink_outlined,
           fullWidth: false,
-          onPressed: () => _advance(order, OrderStatus.readyForDelivery),
+          onPressed: () => _advance(order, OrderStatus.preparing),
         ),
+        if (order.deliveryMethod == OrderDeliveryMethod.externalDelivery)
+          BdSecondaryButton(
+            label: 'Ver ofertas de delivery',
+            icon: Icons.delivery_dining_outlined,
+            fullWidth: false,
+            onPressed: () =>
+                Navigator.pushNamed(context, DeliveryRoutes.offers),
+          ),
       ],
-      OrderDeliveryMethod.externalDelivery => [
-        const BdFeedbackBanner(
-          tone: BdFeedbackTone.info,
-          message: 'Despacho externo habilitado tras confirmación.',
-        ),
-      ],
-    },
-    OrderStatus.readyForPickup => [
-      BdPrimaryButton(
-        label: 'Registrar retiro',
-        icon: Icons.inventory_2_outlined,
-        fullWidth: false,
-        onPressed: () => _advance(order, OrderStatus.pickedUp),
-      ),
-    ],
-    OrderStatus.pickedUp => [
-      BdPrimaryButton(
-        label: 'Finalizar pedido',
-        icon: Icons.check_circle_outline,
-        fullWidth: false,
-        onPressed: () => _advance(order, OrderStatus.delivered),
-      ),
-    ],
-    OrderStatus.readyForDelivery => [
-      BdPrimaryButton(
-        label: 'Iniciar entrega',
-        icon: Icons.local_shipping_outlined,
-        fullWidth: false,
-        onPressed: () => _advance(order, OrderStatus.inDelivery),
-      ),
-    ],
-    OrderStatus.inDelivery
-        when order.deliveryMethod == OrderDeliveryMethod.storeDelivery =>
-      [
+      OrderStatus.preparing => switch (order.deliveryMethod) {
+        OrderDeliveryMethod.pickup => [
+          BdPrimaryButton(
+            label: 'Listo para retirar',
+            icon: Icons.storefront_outlined,
+            fullWidth: false,
+            onPressed: () => _advance(order, OrderStatus.readyForPickup),
+          ),
+        ],
+        OrderDeliveryMethod.storeDelivery => [
+          BdPrimaryButton(
+            label: 'Listo para entrega',
+            icon: Icons.delivery_dining_outlined,
+            fullWidth: false,
+            onPressed: () => _advance(order, OrderStatus.readyForDelivery),
+          ),
+        ],
+        OrderDeliveryMethod.externalDelivery => [
+          const BdFeedbackBanner(
+            tone: BdFeedbackTone.info,
+            message: 'Despacho externo habilitado tras confirmación.',
+          ),
+        ],
+      },
+      OrderStatus.readyForPickup => [
         BdPrimaryButton(
-          label: 'Marcar entregado',
+          label: 'Registrar retiro',
+          icon: Icons.inventory_2_outlined,
+          fullWidth: false,
+          onPressed: () => _advance(order, OrderStatus.pickedUp),
+        ),
+      ],
+      OrderStatus.pickedUp => [
+        BdPrimaryButton(
+          label: 'Finalizar pedido',
           icon: Icons.check_circle_outline,
           fullWidth: false,
           onPressed: () => _advance(order, OrderStatus.delivered),
         ),
       ],
-    _ => const [],
-  };
+      OrderStatus.readyForDelivery => [
+        BdPrimaryButton(
+          label: 'Iniciar entrega',
+          icon: Icons.local_shipping_outlined,
+          fullWidth: false,
+          onPressed: () => _advance(order, OrderStatus.inDelivery),
+        ),
+      ],
+      OrderStatus.inDelivery
+          when order.deliveryMethod == OrderDeliveryMethod.storeDelivery =>
+        [
+          BdPrimaryButton(
+            label: 'Marcar entregado',
+            icon: Icons.check_circle_outline,
+            fullWidth: false,
+            onPressed: () => _advance(order, OrderStatus.delivered),
+          ),
+        ],
+      _ => const <Widget>[],
+    };
+
+    final canManagePayment =
+        order.status != OrderStatus.created &&
+        order.status != OrderStatus.rejected &&
+        order.status != OrderStatus.cancelled;
+
+    if (!canManagePayment) return baseActions;
+
+    return [
+      ...baseActions,
+      BdSecondaryButton(
+        key: Key('store-manage-payment-${order.id}'),
+        label: 'Gestionar pago',
+        icon: Icons.payments_outlined,
+        fullWidth: false,
+        onPressed: () => _openPayment(order),
+      ),
+    ];
+  }
 }

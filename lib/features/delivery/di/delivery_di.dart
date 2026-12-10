@@ -1,3 +1,5 @@
+import '../../../../core/config/supabase_config.dart';
+import '../../../../core/config/supabase_initializer.dart';
 import '../../../../core/di/service_locator.dart';
 import '../../ratings/domain/repositories/rating_repository.dart';
 import '../../ratings/infrastructure/repositories/mock_rating_repository.dart';
@@ -16,6 +18,7 @@ import '../domain/use_cases/submit_delivery_offer_use_case.dart';
 import '../domain/use_cases/update_delivery_status_use_case.dart';
 import '../domain/use_cases/adjust_customer_delivery_offer_use_case.dart';
 import '../infrastructure/repositories/mock_delivery_repository.dart';
+import '../infrastructure/repositories/supabase_delivery_repository.dart';
 
 /// Módulo de inyección de dependencias del feature Delivery.
 ///
@@ -25,9 +28,12 @@ class DeliveryDi implements FeatureDiModule {
   @override
   void registerDependencies(ServiceLocator locator) {
     if (!locator.isRegistered<DeliveryRepository>()) {
-      locator.registerLazySingleton<DeliveryRepository>(
-        MockDeliveryRepository.new,
-      );
+      locator.registerLazySingleton<DeliveryRepository>(() {
+        if (SupabaseConfig.isConfigured) {
+          return SupabaseDeliveryRepository(SupabaseInitializer.client);
+        }
+        return MockDeliveryRepository();
+      });
     }
 
     if (!locator.isRegistered<GetPendingDeliveryRequestsUseCase>()) {

@@ -11,6 +11,11 @@ class IdentityContract {
   final bool isActive;
   final DateTime createdAt;
 
+  // Campos añadidos en B.3.3
+  final DateTime? dateOfBirth;
+  final String? avatarUrl;
+  final bool emailVerified;
+
   const IdentityContract({
     required this.id,
     required this.email,
@@ -19,21 +24,25 @@ class IdentityContract {
     required this.role,
     required this.isActive,
     required this.createdAt,
+    this.dateOfBirth,
+    this.avatarUrl,
+    this.emailVerified = false,
   });
 
-  factory IdentityContract.fromUser(AppUser user) {
-    return IdentityContract(
-      id: user.id,
-      email: user.email,
-      displayName: user.name,
-      phoneNumber: user.phoneNumber,
-      role: user.role,
-      isActive: true,
-      createdAt: user.createdAt,
-    );
-  }
+  factory IdentityContract.fromUser(AppUser user) => IdentityContract(
+    id: user.id,
+    email: user.email,
+    displayName: user.name,
+    phoneNumber: user.phoneNumber,
+    role: user.role,
+    isActive: user.isActive,
+    createdAt: user.createdAt,
+    dateOfBirth: user.dateOfBirth,
+    avatarUrl: user.avatarUrl,
+    emailVerified: user.emailVerified,
+  );
 
-  /// Version shown to other users: contact data stays with the owner.
+  /// Versión pública: oculta email, teléfono y fecha de nacimiento.
   IdentityContract toPublic() => IdentityContract(
     id: id,
     email: '',
@@ -42,6 +51,9 @@ class IdentityContract {
     role: role,
     isActive: isActive,
     createdAt: createdAt,
+    avatarUrl: avatarUrl,
+    emailVerified: false,
+    dateOfBirth: null,
   );
 
   Map<String, Object?> toJson() => {
@@ -52,6 +64,10 @@ class IdentityContract {
     'role': role.name,
     'isActive': isActive,
     'createdAt': createdAt.toUtc().toIso8601String(),
+    if (dateOfBirth != null)
+      'dateOfBirth': dateOfBirth!.toIso8601String().substring(0, 10),
+    if (avatarUrl != null) 'avatarUrl': avatarUrl,
+    'emailVerified': emailVerified,
   };
 
   Role get rbacRole => switch (role) {

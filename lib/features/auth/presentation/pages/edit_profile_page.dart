@@ -12,7 +12,9 @@ import '../../../../core/widgets/bd_navigation.dart';
 import '../../../../core/widgets/bd_text_field.dart';
 import '../../../users/application/dtos/profile_dtos.dart';
 import '../../../users/application/use_cases/update_profile_use_case.dart';
+import '../../../users/domain/validators/age_validator.dart';
 import '../state/auth_controller.dart';
+import '../widgets/birth_date_field.dart';
 
 class EditProfilePage extends StatefulWidget {
   static const route = '/profile/edit';
@@ -28,6 +30,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
   final _auth = sl.get<AuthController>();
   late final TextEditingController _name;
   late final TextEditingController _phone;
+  late final TextEditingController _birthDate;
   bool _saving = false;
   String? _errorMessage;
 
@@ -37,12 +40,18 @@ class _EditProfilePageState extends State<EditProfilePage> {
     final user = _auth.session?.user;
     _name = TextEditingController(text: user?.name ?? '');
     _phone = TextEditingController(text: user?.phoneNumber ?? '');
+    _birthDate = TextEditingController(
+      text: user?.dateOfBirth != null
+          ? AgeValidator.formatIsoDate(user!.dateOfBirth!)
+          : '',
+    );
   }
 
   @override
   void dispose() {
     _name.dispose();
     _phone.dispose();
+    _birthDate.dispose();
     super.dispose();
   }
 
@@ -54,11 +63,16 @@ class _EditProfilePageState extends State<EditProfilePage> {
       _errorMessage = null;
     });
     final normalizedPhone = _phone.text.replaceAll(RegExp(r'\s+'), '');
+    final existingBirthDate = _auth.session?.user.dateOfBirth;
+    final parsedBirthDate = existingBirthDate == null
+        ? AgeValidator.parseDateInput(_birthDate.text)
+        : null;
     final result = await sl.get<UpdateProfileUseCase>()(
       requester.id,
       UpdateProfileRequest(
         displayName: _name.text,
         phoneNumber: normalizedPhone,
+        dateOfBirth: parsedBirthDate,
       ),
       requester: requester,
     );
@@ -80,6 +94,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
   @override
   Widget build(BuildContext context) {
     final user = _auth.session?.user;
+    final hasBirthDate = user?.dateOfBirth != null;
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -166,6 +181,17 @@ class _EditProfilePageState extends State<EditProfilePage> {
                                   ? null
                                   : 'Usa de 7 a 15 dígitos';
                             },
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          BirthDateField(
+                            fieldKey: const Key('edit-profile-birth-date'),
+                            controller: _birthDate,
+                            readOnly: hasBirthDate,
+                            isRequired: false,
+                            textInputAction: TextInputAction.done,
+                            helperText: hasBirthDate
+                                ? 'Fecha registrada. Por seguridad (+18) no puede modificarse.'
+                                : 'Opcional al editar, requerida (+18) para realizar pedidos.',
                           ),
                           if (_errorMessage != null) ...[
                             const SizedBox(height: AppSpacing.md),

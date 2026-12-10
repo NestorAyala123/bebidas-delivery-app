@@ -32,7 +32,11 @@ class InMemoryOrderRepository implements OrderRepository {
   }
 
   @override
-  Future<Result<Order, Failure>> createOrder(Order order) async {
+  Future<Result<Order, Failure>> createOrder(
+    Order order, {
+    int returnedContainers = 0,
+    double? deliveryDistanceKm,
+  }) async {
     if (_orders.containsKey(order.id)) {
       return const FailureResult(
         BusinessRuleFailure('Ya existe un pedido con este identificador.'),

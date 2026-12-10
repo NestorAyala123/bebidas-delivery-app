@@ -58,6 +58,12 @@ class _OrderSummaryPageState extends State<OrderSummaryPage> {
   OrderDeliveryMethod _deliveryMethod = OrderDeliveryMethod.externalDelivery;
   OrderPaymentMethod _paymentMethod = OrderPaymentMethod.cash;
 
+  /// Distancia en km para el cálculo de tarifa (DeliveryFeePolicy).
+  /// El usuario la ajusta con un slider idéntico al de CheckoutPage.
+  /// Valor inicial: 4 km (tarifa referencial de $3.50).
+  // ignore: prefer_final_fields
+  double _deliveryDistanceKm = 4.0;
+
   CartRepository get _cartRepo =>
       widget.cartRepository ??
       (sl.isRegistered<CartRepository>()
@@ -183,6 +189,9 @@ class _OrderSummaryPageState extends State<OrderSummaryPage> {
       deliveryMethod: _deliveryMethod,
       paymentMethod: _paymentMethod,
       returnedContainers: _returnedContainers,
+      deliveryDistanceKm: _deliveryMethod == OrderDeliveryMethod.pickup
+          ? 0.0
+          : _deliveryDistanceKm,
     );
 
     final result = await _createOrderUseCase(input);

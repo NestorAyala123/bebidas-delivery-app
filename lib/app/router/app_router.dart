@@ -12,11 +12,20 @@ class AppRouter {
   static final List<FeatureRouteModule> _modules = [];
 
   static void registerModule(FeatureRouteModule module) {
+    final index = _modules.indexWhere(
+      (existing) => existing.runtimeType == module.runtimeType,
+    );
+    if (index >= 0) {
+      _modules[index] = module;
+      return;
+    }
     _modules.add(module);
   }
 
   static void registerModules(List<FeatureRouteModule> modules) {
-    _modules.addAll(modules);
+    for (final module in modules) {
+      registerModule(module);
+    }
   }
 
   /// Aggregates static routes from all feature modules
