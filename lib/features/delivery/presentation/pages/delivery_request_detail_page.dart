@@ -8,7 +8,6 @@ import '../../../../core/widgets/bd_buttons.dart';
 import '../../../../core/widgets/bd_cards.dart';
 import '../../../../core/widgets/bd_feedback.dart';
 import '../../../../core/widgets/bd_navigation.dart';
-import '../../../chat/domain/entities/chat_conversation.dart';
 import '../../../chat/presentation/chat_launcher.dart';
 import '../../../payments/presentation/routes/payments_routes.dart';
 import '../../../ratings/domain/entities/rating.dart';
@@ -525,22 +524,20 @@ class _DeliveryRequestDetailPageState extends State<DeliveryRequestDetailPage> {
   }
 
   void _openDeliveryChat() {
-    final counterpartId = _isDriver
-        ? _request.customerId
-        : _request.assignedDriverId;
-    if (counterpartId == null || counterpartId.isEmpty) return;
-    ChatLauncher.open(
+    final driverId = _request.assignedDriverId;
+    if (driverId == null || driverId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No hay repartidor asignado a este pedido todavía'),
+        ),
+      );
+      return;
+    }
+    ChatLauncher.openOrderSupportChat(
       context,
-      counterpartId: counterpartId,
-      counterpartName: _isDriver
-          ? 'Cliente ${_request.customerId}'
-          : 'Repartidor',
-      role: ChatPeerRole.driver,
-      contextId: _request.orderId,
-      contextLabel:
-          '${_request.originAddress} → ${_request.destinationAddress}',
-      userId: widget.identity.id,
-      userName: widget.identity.displayName,
+      orderId: _request.orderId,
+      driverId: driverId,
+      driverName: _isDriver ? widget.identity.displayName : 'Repartidor',
     );
   }
 

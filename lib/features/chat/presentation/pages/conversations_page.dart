@@ -19,9 +19,9 @@ import '../../../users/domain/entities/app_user.dart';
 import '../../../users/domain/entities/identity_contract.dart';
 import '../../application/dtos/chat_dtos.dart';
 import '../../application/use_cases/create_conversation_use_case.dart';
-import '../../application/use_cases/list_conversations_use_case.dart';
-import '../../application/use_cases/watch_unread_messages_use_case.dart';
+import '../../domain/entities/chat_conversation.dart';
 import '../../domain/entities/conversation.dart';
+import '../../domain/repositories/chat_repository.dart';
 import '../../domain/services/conversation_policy.dart';
 import '../routes/chat_routes.dart';
 import 'chat_page.dart';
@@ -46,38 +46,49 @@ class _ConversationsView extends StatefulWidget {
 }
 
 class _ConversationsViewState extends State<_ConversationsView> {
-  List<ConversationSummary>? _items;
+  List<ChatConversation>? _items;
   String? _errorMessage;
-  StreamSubscription<UnreadMessages>? _changes;
+  StreamSubscription<List<ChatConversation>>? _streamSub;
 
   @override
   void initState() {
     super.initState();
-    _reload();
-    // New messages or reads elsewhere refresh the inbox in place.
-    _changes = sl
-        .get<WatchUnreadMessagesUseCase>()(requester: widget.requester)
-        .dataOrNull
-        ?.skip(1)
-        .listen((_) => _reload());
+    _subscribe();
   }
 
   @override
   void dispose() {
-    _changes?.cancel();
+    _streamSub?.cancel();
     super.dispose();
   }
 
-  Future<void> _reload() async {
-    final result = await sl.get<ListConversationsUseCase>()(
-      requester: widget.requester,
-    );
-    if (!mounted) return;
-    setState(() {
-      _items = result.dataOrNull ?? _items;
-      _errorMessage = result.failureOrNull?.message;
-    });
+  void _subscribe() {
+    _streamSub?.cancel();
+    final repository = sl.isRegistered<ChatRepository>()
+        ? sl.get<ChatRepository>()
+        : null;
+    if (repository == null) return;
+
+    _streamSub = repository
+        .getConversationsStream(widget.requester.id)
+        .listen(
+          (conversations) {
+            if (!mounted) return;
+            setState(() {
+              _items = conversations;
+              _errorMessage = null;
+            });
+          },
+          onError: (Object e) {
+            if (!mounted) return;
+            setState(() {
+              _errorMessage = e.toString();
+            });
+          },
+        );
   }
+
+  Future<void> _reload() => Future<void>.microtask(_subscribe);
 
   Future<void> _openRoom(String conversationId, String title) async {
     await Navigator.pushNamed(
@@ -88,14 +99,16 @@ class _ConversationsViewState extends State<_ConversationsView> {
         title: title,
       ),
     );
-    if (mounted) _reload();
   }
 
   Future<void> _startConversation() async {
     final requester = widget.requester;
     final contacts = await sl.get<ListContactsUseCase>()(requester: requester);
     if (!mounted) return;
-    // Only people this role is allowed to talk to (see ConversationPolicy).
+
+    // Filter to roles this user may directly chat with.
+    // The direct conversation type also requires a prior order/delivery link
+    // (enforced server-side), so we show only eligible contacts here.
     final list = (contacts.dataOrNull ?? const <IdentityContract>[])
         .where(
           (c) => ConversationPolicy.canTalkDirectly(
@@ -104,13 +117,18 @@ class _ConversationsViewState extends State<_ConversationsView> {
           ),
         )
         .toList();
+
     final selected = await showModalBottomSheet<IdentityContract>(
       context: context,
       builder: (context) => SafeArea(
         child: list.isEmpty
             ? const Padding(
                 padding: EdgeInsets.all(24),
-                child: Text('No hay usuarios con los que puedas conversar'),
+                child: Text(
+                  'No hay contactos disponibles.\n'
+                  'Para chatear directamente debe existir un pedido o entrega '
+                  'compartido.',
+                ),
               )
             : ListView(
                 shrinkWrap: true,
@@ -223,34 +241,43 @@ class _ConversationsViewState extends State<_ConversationsView> {
       ),
       itemCount: items.length,
       separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
-      itemBuilder: (context, index) => _ConversationTile(
-        item: items[index],
-        myId: widget.requester.id,
-        onTap: () =>
-            _openRoom(items[index].conversation.id, items[index].title),
-      ),
+      itemBuilder: (context, index) {
+        final conv = items[index];
+        return _ConversationTile(
+          conversation: conv,
+          myId: widget.requester.id,
+          onTap: () => _openRoom(conv.id, conv.counterpartName),
+        );
+      },
     );
   }
 }
 
 class _ConversationTile extends StatelessWidget {
-  final ConversationSummary item;
+  final ChatConversation conversation;
   final String myId;
   final VoidCallback onTap;
 
   const _ConversationTile({
-    required this.item,
+    required this.conversation,
     required this.myId,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final unread = item.unreadCount;
-    final last = item.lastMessage;
+    final unread = conversation.unreadCount;
+    final last = conversation.lastMessage;
+    final kindLabel = switch (conversation.role) {
+      ChatPeerRole.store => 'Consulta a comercio',
+      ChatPeerRole.driver => 'Entrega',
+      ChatPeerRole.eventProvider => 'Consulta de servicio',
+      ChatPeerRole.support => 'Conversación directa',
+    };
     final preview = last == null
-        ? item.kindLabel
+        ? kindLabel
         : '${last.senderId == myId ? 'Tú: ' : ''}${last.text}';
+
     return BdCard(
       backgroundColor: unread > 0 ? AppColors.primarySoft : AppColors.surface,
       borderColor: unread > 0 ? AppColors.primaryBorder : AppColors.border,
@@ -264,7 +291,10 @@ class _ConversationTile extends StatelessWidget {
           Stack(
             clipBehavior: Clip.none,
             children: [
-              BdAvatar(name: item.title, size: AppSizes.avatarMd),
+              BdAvatar(
+                name: conversation.counterpartName,
+                size: AppSizes.avatarMd,
+              ),
               Positioned(
                 right: -2,
                 bottom: -2,
@@ -276,7 +306,7 @@ class _ConversationTile extends StatelessWidget {
                     border: Border.all(color: AppColors.border),
                   ),
                   child: Icon(
-                    _kindIcon(item.conversation.type),
+                    _roleIcon(conversation.role),
                     size: 12,
                     color: AppColors.primary,
                   ),
@@ -290,7 +320,7 @@ class _ConversationTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  item.title,
+                  conversation.counterpartName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: unread > 0
@@ -416,11 +446,11 @@ String _shortTime(DateTime value) {
   return '${two(local.hour)}:${two(local.minute)}';
 }
 
-IconData _kindIcon(ConversationType type) => switch (type) {
-  ConversationType.storeInquiry => Icons.storefront_outlined,
-  ConversationType.serviceInquiry => Icons.celebration_outlined,
-  ConversationType.orderSupport => Icons.receipt_long_outlined,
-  ConversationType.direct => Icons.chat_outlined,
+IconData _roleIcon(ChatPeerRole role) => switch (role) {
+  ChatPeerRole.store => Icons.storefront_outlined,
+  ChatPeerRole.eventProvider => Icons.celebration_outlined,
+  ChatPeerRole.driver => Icons.delivery_dining_outlined,
+  ChatPeerRole.support => Icons.chat_outlined,
 };
 
 String _roleLabel(UserRole role) => switch (role) {

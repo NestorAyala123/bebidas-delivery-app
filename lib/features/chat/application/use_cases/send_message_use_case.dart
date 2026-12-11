@@ -1,5 +1,6 @@
 import '../../../../core/errors/failures.dart';
 import '../../../../core/result/result.dart';
+import '../../../../core/utils/uuid_generator.dart';
 import '../../../users/domain/entities/identity_contract.dart';
 import '../../../users/domain/entities/role.dart';
 import '../../domain/entities/chat_message.dart';
@@ -55,7 +56,7 @@ class SendMessageUseCase {
 
     final sentAt = now();
     final message = ChatMessage(
-      id: 'msg-${sentAt.microsecondsSinceEpoch}',
+      id: UuidGenerator.v4(),
       conversationId: request.conversationId,
       senderId: requester.id,
       text: text,

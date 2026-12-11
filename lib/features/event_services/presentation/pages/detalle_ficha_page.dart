@@ -8,7 +8,6 @@ import '../../../../core/widgets/bd_cards.dart';
 import '../../../../core/widgets/bd_navigation.dart';
 import '../../../../core/widgets/bd_status_badge.dart';
 import '../../../auth/presentation/state/current_identity.dart';
-import '../../../chat/domain/entities/chat_conversation.dart';
 import '../../../chat/presentation/chat_launcher.dart';
 import '../../../users/domain/entities/role.dart';
 import '../../domain/entities/consulta_servicio.dart';
@@ -202,13 +201,10 @@ class DetalleFichaPage extends StatelessWidget {
                         label: 'Llamar',
                       );
                       final chatButton = ElevatedButton.icon(
-                        onPressed: () => ChatLauncher.open(
+                        onPressed: () => ChatLauncher.openServiceChat(
                           context,
-                          counterpartId: ficha.providerId,
-                          counterpartName: 'Proveedor ${ficha.providerId}',
-                          role: ChatPeerRole.eventProvider,
-                          contextId: ficha.id,
-                          contextLabel: ficha.title,
+                          serviceId: ficha.id,
+                          serviceTitle: ficha.title,
                         ),
                         icon: const Icon(Icons.chat),
                         label: const Text('Contactar Chat'),

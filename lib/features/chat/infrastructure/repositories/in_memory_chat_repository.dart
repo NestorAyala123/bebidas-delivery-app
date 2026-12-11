@@ -138,13 +138,78 @@ class InMemoryChatRepository implements ChatRepository {
   }
 
   /// Conversaciones del usuario ordenadas por actividad reciente.
+  ///
+  /// Merges both the seeded `ChatConversation` list and any domain
+  /// `Conversation` objects created via `createConversation`, so that
+  /// `ConversationsPage` (which uses this stream) sees everything.
   List<ChatConversation> _conversationsFor(String userId) {
-    final found =
-        _conversations
-            .where((c) => c.customerId == userId || c.counterpartId == userId)
-            .toList()
-          ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-    return found;
+    final seen = <String>{};
+    final result = <ChatConversation>[];
+
+    // 1. Seeded / ensured ChatConversations.
+    for (final c in _conversations) {
+      if (c.customerId == userId || c.counterpartId == userId) {
+        seen.add(c.id);
+        // Attach latest messages and unread count.
+        final msgs = _messagesOf(c.id);
+        final lastRead = _reads[c.id]?[userId];
+        final unread = msgs
+            .where(
+              (m) =>
+                  m.senderId != userId &&
+                  (lastRead == null || m.sentAt.isAfter(lastRead)),
+            )
+            .length;
+        final lastMsg = msgs.isEmpty ? c.lastMessage : msgs.last;
+        result.add(c.copyWith(lastMessage: lastMsg, unreadCount: unread));
+      }
+    }
+
+    // 2. Domain Conversations (created by CreateConversationUseCase).
+    for (final conv in _domainConversations.values) {
+      if (!conv.hasParticipant(userId)) continue;
+      if (seen.contains(conv.id)) continue;
+      seen.add(conv.id);
+
+      final otherParticipants = conv.participants
+          .where((p) => p.userId != userId)
+          .toList();
+      final counterpartId = otherParticipants.isNotEmpty
+          ? otherParticipants.first.userId
+          : userId;
+
+      // Build the display name: subject title first, then a placeholder.
+      final name = (conv.subjectTitle?.isNotEmpty == true)
+          ? conv.subjectTitle!
+          : 'Usuario';
+
+      final msgs = _messagesOf(conv.id);
+      final lastRead = _reads[conv.id]?[userId];
+      final unread = msgs
+          .where(
+            (m) =>
+                m.senderId != userId &&
+                (lastRead == null || m.sentAt.isAfter(lastRead)),
+          )
+          .length;
+
+      result.add(
+        ChatConversation(
+          id: conv.id,
+          customerId: userId,
+          counterpartId: counterpartId,
+          counterpartName: name,
+          role: ChatPeerRole.support,
+          contextId: conv.orderId ?? conv.subjectId,
+          contextLabel: conv.subjectTitle ?? '',
+          lastMessage: msgs.isEmpty ? null : msgs.last,
+          unreadCount: unread,
+          updatedAt: conv.updatedAt,
+        ),
+      );
+    }
+
+    return result..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
   }
 
   List<ChatMessage> _messagesOf(String conversationId) {
@@ -271,6 +336,10 @@ class InMemoryChatRepository implements ChatRepository {
         }
       }
     }
+
+    // Keep _reads in sync so _conversationsFor recomputes unreadCount = 0.
+    final now = _now();
+    _reads.putIfAbsent(conversationId, () => {})[userId] = now;
 
     if (conversation != null) {
       _replaceConversation(conversation.copyWith(unreadCount: 0));

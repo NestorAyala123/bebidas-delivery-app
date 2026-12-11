@@ -7,7 +7,6 @@ import '../../../../core/widgets/bd_buttons.dart';
 import '../../../../core/widgets/bd_cards.dart';
 import '../../../../core/widgets/bd_navigation.dart';
 import '../../../../core/widgets/bd_rating_control.dart';
-import '../../../chat/domain/entities/chat_conversation.dart';
 import '../../../chat/presentation/chat_launcher.dart';
 import '../../../delivery/domain/entities/delivery_status.dart';
 import '../../domain/entities/delivery_negotiation.dart';
@@ -332,14 +331,12 @@ class _NegociacionEntregaPageState extends State<NegociacionEntregaPage> {
 
     if (driverId == null || driverId.isEmpty) return;
 
-    ChatLauncher.open(
+    // Use the order-linked chat so the RPC validates the driver is assigned.
+    ChatLauncher.openOrderSupportChat(
       context,
-      counterpartId: driverId,
-      counterpartName: driver,
-      role: ChatPeerRole.driver,
-      contextId: negotiation.id,
-      contextLabel:
-          '${negotiation.request.originAddress} → ${negotiation.request.destinationAddress}',
+      orderId: negotiation.request.orderId,
+      driverId: driverId,
+      driverName: driver,
     );
   }
 

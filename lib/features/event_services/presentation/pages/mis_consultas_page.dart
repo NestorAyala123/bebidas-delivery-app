@@ -9,7 +9,6 @@ import '../../../../core/widgets/bd_cards.dart';
 import '../../../../core/widgets/bd_feedback.dart';
 import '../../../../core/widgets/bd_navigation.dart';
 import '../../../../core/widgets/bd_status_badge.dart';
-import '../../../chat/domain/entities/chat_conversation.dart';
 import '../../../chat/presentation/chat_launcher.dart';
 import '../../../chat/presentation/widgets/chat_inbox_button.dart';
 import '../../domain/entities/consulta_servicio.dart';
@@ -268,19 +267,10 @@ class _MisConsultasPageState extends State<MisConsultasPage> {
     BuildContext context,
     ConsultaServicio consulta,
   ) async {
-    await ChatLauncher.open(
+    await ChatLauncher.openServiceChat(
       context,
-      counterpartId: consulta.providerId,
-      counterpartName: 'Proveedor ${consulta.providerId}',
-      role: ChatPeerRole.eventProvider,
-      contextId: consulta.serviceId,
-      contextLabel: consulta.serviceTitle,
-      initialMessage: ChatLauncher.buildConsultationMessage(
-        serviceTitle: consulta.serviceTitle,
-        eventDate: consulta.eventDate,
-        guestCount: consulta.guestCount,
-        location: consulta.location,
-      ),
+      serviceId: consulta.serviceId,
+      serviceTitle: consulta.serviceTitle,
     );
   }
 }

@@ -1,12 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:bebidas_delivery_app/app/dependency_injection/injection_container.dart';
+import 'package:bebidas_delivery_app/core/di/service_locator.dart';
+import 'package:bebidas_delivery_app/features/auth/application/dtos/auth_dtos.dart';
+import 'package:bebidas_delivery_app/features/auth/di/auth_di.dart';
+import 'package:bebidas_delivery_app/features/auth/presentation/state/auth_controller.dart';
+import 'package:bebidas_delivery_app/features/chat/di/chat_di.dart';
 import 'package:bebidas_delivery_app/features/chat/presentation/pages/chat_page.dart';
+import 'package:bebidas_delivery_app/features/chat/presentation/routes/chat_routes.dart';
+import 'package:bebidas_delivery_app/features/event_services/di/event_services_di.dart';
 import 'package:bebidas_delivery_app/features/event_services/domain/entities/consulta_servicio.dart';
 import 'package:bebidas_delivery_app/features/event_services/domain/usecases/crear_consulta_servicio_use_case.dart';
 import 'package:bebidas_delivery_app/features/event_services/domain/usecases/obtener_consultas_servicio_use_case.dart';
 import 'package:bebidas_delivery_app/features/event_services/infrastructure/repositories/in_memory_consulta_servicio_repository.dart';
 import 'package:bebidas_delivery_app/features/event_services/presentation/controllers/consultas_controller.dart';
 import 'package:bebidas_delivery_app/features/event_services/presentation/pages/mis_consultas_page.dart';
+import 'package:bebidas_delivery_app/features/stores/di/stores_products_di.dart';
+import 'package:bebidas_delivery_app/features/users/di/users_di.dart';
 
 void main() {
   const consulta = ConsultaServicio(
@@ -28,7 +38,23 @@ void main() {
   late InMemoryConsultaServicioRepository repository;
   late ConsultasController controller;
 
-  setUp(() {
+  setUp(() async {
+    sl.reset();
+    await InjectionContainer.init([
+      UsersDi(),
+      AuthDi(),
+      StoresProductsDi(),
+      ChatDi(),
+      EventServicesDi(),
+    ]);
+    // Log in as a client so currentIdentity() is non-null and
+    // SessionGate renders ChatPage instead of SignedOutView.
+    final auth = sl.get<AuthController>();
+    final ok = await auth.login(
+      const LoginRequest(email: 'cliente@demo.com', password: 'cliente123'),
+    );
+    expect(ok, isTrue, reason: 'Login de cliente requerido para abrir chat');
+
     repository = InMemoryConsultaServicioRepository(
       initialConsultas: [consulta],
     );
@@ -47,6 +73,7 @@ void main() {
           controller: controller,
           customerId: 'customer-demo',
         ),
+        onGenerateRoute: ChatRoutes().onGenerateRoute,
       ),
     );
 
@@ -68,6 +95,7 @@ void main() {
           controller: controller,
           customerId: 'customer-demo',
         ),
+        onGenerateRoute: ChatRoutes().onGenerateRoute,
       ),
     );
 
@@ -76,11 +104,13 @@ void main() {
     await tester.tap(find.text('Chat con Nibia'));
     await tester.pumpAndSettle();
 
+    // The new flow navigates to ChatPage via named route (ChatRoutes.room).
+    // SessionGate renders the actual ChatPage because a client is signed in.
     expect(find.byType(ChatPage), findsOneWidget);
-    expect(find.text('Proveedor de eventos'), findsOneWidget);
+    // The service title is shown as the app bar title.
     expect(find.text('DJ & Equipo de Sonido JBL'), findsWidgets);
-    expect(find.textContaining('envié una consulta'), findsOneWidget);
 
+    // The composer is present; sending a message works.
     await tester.enterText(find.byType(TextField), '¿Incluye luces robóticas?');
     await tester.tap(find.byIcon(Icons.send));
     await tester.pumpAndSettle();
@@ -107,6 +137,7 @@ void main() {
           controller: emptyController,
           customerId: 'customer-demo',
         ),
+        onGenerateRoute: ChatRoutes().onGenerateRoute,
       ),
     );
 

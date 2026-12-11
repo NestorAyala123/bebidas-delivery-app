@@ -1,5 +1,6 @@
 import '../../../../core/errors/failures.dart';
 import '../../../../core/result/result.dart';
+import '../../../../core/utils/uuid_generator.dart';
 import '../entities/chat_message.dart';
 import '../repositories/chat_repository.dart';
 
@@ -47,7 +48,7 @@ class EnviarMensajeUseCase {
 
     final timestamp = sentAt ?? DateTime.now();
     final message = ChatMessage(
-      id: 'msg-${timestamp.microsecondsSinceEpoch}',
+      id: UuidGenerator.v4(),
       conversationId: conversationId.trim(),
       senderId: senderId.trim(),
       senderName: senderName.trim(),

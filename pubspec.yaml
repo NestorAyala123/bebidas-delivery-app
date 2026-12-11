@@ -41,6 +41,9 @@ dependencies:
   # Backend: Supabase (Auth, Database, Storage, Realtime)
   supabase_flutter: ^2.18.3
 
+  # UUID generation for chat message IDs
+  uuid: ^4.0.0
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

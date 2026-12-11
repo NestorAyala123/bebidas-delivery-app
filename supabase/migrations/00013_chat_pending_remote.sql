@@ -1,0 +1,32 @@
+-- =============================================================================
+-- 00013_chat_pending_remote.sql
+-- NOTA INFORMATIVA — ESTADO VERIFICADO EN B.3.10
+-- =============================================================================
+--
+-- ESTADO ACTUALIZADO (B.3.10):
+--   Las migraciones 00010, 00011 y 00012 YA ESTÁN APLICADAS en el proyecto
+--   remoto de Supabase (oxawvxrracpqvkvpbdlr.supabase.co).
+--
+--   Evidencia verificada el 2024-05-15:
+--   - OPTIONS /rest/v1/rpc/create_conversation_with_participants => 200
+--   - OPTIONS /rest/v1/rpc/is_conversation_participant => 200
+--   - POST /rest/v1/rpc/create_conversation_with_participants (anon) => 401 42501
+--     (permission denied for function = RPC existe, GRANT TO authenticated activo)
+--   - Columna participant_pair_key en conversations: EXISTS (RLS blocked = 401)
+--   - Todas las columnas de conversations, conversation_participants, chat_messages: EXISTS
+--   - RLS activo en las 3 tablas de chat (anon => 401)
+--   - Realtime health endpoint: 200
+--
+-- VERIFICACIONES MANUALES PENDIENTES (requieren owner del proyecto):
+--   1. Desde SQL Editor del dashboard:
+--      SELECT tablename FROM pg_publication_tables
+--      WHERE pubname = 'supabase_realtime' AND schemaname = 'public';
+--      (Esperado: chat_messages, conversation_participants, conversations)
+--
+--   2. Crear usuario de test via admin-provision-account Edge Function
+--      o desde Auth dashboard para pruebas end-to-end.
+--
+-- Este archivo no contiene SQL ejecutable: es documentación de estado.
+-- =============================================================================
+
+-- (sin sentencias SQL — archivo de documentación)

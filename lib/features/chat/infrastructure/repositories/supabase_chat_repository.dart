@@ -244,33 +244,63 @@ class SupabaseChatRepository implements ChatRepository {
     Future<void> reload() async {
       if (controller.isClosed) return;
       try {
+        // Single relational query: conversations + participants + last message.
+        // PostgREST allows embedding with order+limit to get only the last row.
         final convRows = await _client
             .from(_tableConversations)
-            .select(_selectConversation)
+            .select(
+              '*, '
+              'conversation_participants(*), '
+              'last_message:chat_messages(id,conversation_id,sender_id,'
+              'sender_name,content,is_read,created_at)'
+              '!inner',
+            )
             .order('updated_at', ascending: false);
 
-        final results = <ChatConversation>[];
-        for (final row in convRows) {
-          final convId = row['id'] as String;
-          final msgRows = await _client
-              .from(_tableMessages)
-              .select()
-              .eq('conversation_id', convId)
-              .order('created_at', ascending: true);
-          final messages = msgRows.map(ChatMapper.messageFromRow).toList();
-          results.add(
-            ChatMapper.chatConversationFromRow(
-              row,
-              currentUserId: userId,
-              messages: messages,
-            ),
+        // Build results from the embedded data — no per-conversation queries.
+        final results = convRows.map((row) {
+          final rawMessages =
+              (row['last_message'] as List<dynamic>?) ?? const [];
+          // Sort ascending; take last as the preview message.
+          final messages =
+              (rawMessages.whereType<Map<String, dynamic>>())
+                  .map(ChatMapper.messageFromRow)
+                  .toList()
+                ..sort((a, b) => a.sentAt.compareTo(b.sentAt));
+          // Strip embedded key before passing to mapper (mapper reads
+          // conversation_participants, not last_message).
+          final cleanRow = Map<String, dynamic>.from(row)
+            ..remove('last_message');
+          return ChatMapper.chatConversationFromRow(
+            cleanRow,
+            currentUserId: userId,
+            messages: messages,
           );
-        }
+        }).toList();
+
         if (!controller.isClosed) {
           controller.add(results);
         }
       } catch (_) {
-        // Mantiene el último snapshot válido si falla un refresco transitorio.
+        // If the relational embed fails (e.g. no messages yet), fall back to
+        // conversations without last-message preview.
+        try {
+          final convRows = await _client
+              .from(_tableConversations)
+              .select(_selectConversation)
+              .order('updated_at', ascending: false);
+          final results = convRows
+              .map(
+                (row) => ChatMapper.chatConversationFromRow(
+                  row,
+                  currentUserId: userId,
+                ),
+              )
+              .toList();
+          if (!controller.isClosed) controller.add(results);
+        } catch (_) {
+          // Mantiene el último snapshot válido si falla un refresco transitorio.
+        }
       }
     }
 

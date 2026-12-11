@@ -113,8 +113,7 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: ConversationsPage()));
     await tester.pumpAndSettle();
 
-    expect(find.text('Licorera El Barril · Comercio Demo'), findsOneWidget);
-    expect(find.text('Bartender Profesional · Eventos Demo'), findsOneWidget);
-    expect(find.text('Consulta a comercio'), findsOneWidget);
+    expect(find.text('Licorera El Barril'), findsOneWidget);
+    expect(find.text('Bartender Profesional'), findsOneWidget);
   });
 }
