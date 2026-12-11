@@ -1,10 +1,18 @@
 import '../../../../core/errors/failures.dart';
 import '../../../../core/result/result.dart';
+import '../../../pricing/domain/entities/price_rule.dart';
+import '../../../returnable_containers/domain/entities/returnable_container.dart';
 import '../../domain/entities/product.dart';
 import '../../domain/repositories/product_repository.dart';
 
 class InMemoryProductRepository implements ProductRepository {
   final Map<String, Product> _products = {};
+  int _nextId = 1;
+
+  String _generateUuid() {
+    final suffix = (_nextId++).toString().padLeft(12, '0');
+    return '00000000-0000-4000-8000-$suffix';
+  }
 
   @override
   Future<Result<Product, Failure>> getProductById(String id) async {
@@ -38,13 +46,51 @@ class InMemoryProductRepository implements ProductRepository {
 
   @override
   Future<Result<Product, Failure>> createProduct(Product product) async {
-    if (_products.containsKey(product.id)) {
+    final assignedId = product.id.trim().isEmpty ? _generateUuid() : product.id;
+    if (_products.containsKey(assignedId)) {
       return const FailureResult<Product, Failure>(
         ValidationFailure('Ya existe un producto con ese identificador'),
       );
     }
-    _products[product.id] = product;
-    return Success(product);
+
+    final persisted = assignedId == product.id
+        ? product
+        : Product(
+            id: assignedId,
+            storeId: product.storeId,
+            name: product.name,
+            description: product.description,
+            basePrice: product.basePrice,
+            isAvailable: product.isAvailable,
+            imageUrl: product.imageUrl,
+            isReturnableContainer: product.isReturnableContainer,
+            containerDepositPrice: product.containerDepositPrice,
+            quantityTiers: product.quantityTiers,
+            priceRules: product.priceRules
+                .map(
+                  (rule) => PriceRule(
+                    id: rule.id,
+                    productId: assignedId,
+                    minQuantity: rule.minQuantity,
+                    unitPrice: rule.unitPrice,
+                    isActive: rule.isActive,
+                  ),
+                )
+                .toList(growable: false),
+            returnableContainer: product.returnableContainer == null
+                ? null
+                : ReturnableContainer(
+                    id: product.returnableContainer!.id.trim().isEmpty
+                        ? 'container-$assignedId'
+                        : product.returnableContainer!.id,
+                    productId: assignedId,
+                    isReturnable: product.returnableContainer!.isReturnable,
+                    depositPrice: product.returnableContainer!.depositPrice,
+                  ),
+          );
+
+    _products[assignedId] = persisted;
+    return Success(persisted);
   }
 
   @override

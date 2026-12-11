@@ -79,6 +79,46 @@ class InMemoryStoreRepository implements StoreRepository {
   }
 
   @override
+  Future<Result<Store, Failure>> updateStoreLocation({
+    required String storeId,
+    required String ownerId,
+    required double latitude,
+    required double longitude,
+  }) async {
+    final store = _stores[storeId];
+    if (store == null) {
+      return const FailureResult<Store, Failure>(
+        NotFoundFailure('Comercio no encontrado'),
+      );
+    }
+    if (store.ownerId != ownerId) {
+      return const FailureResult<Store, Failure>(
+        UnauthorizedFailure(
+          'No tienes permiso para modificar la ubicación de otro comercio.',
+        ),
+      );
+    }
+    final updated = Store(
+      id: store.id,
+      ownerId: store.ownerId,
+      name: store.name,
+      description: store.description,
+      address: store.address,
+      latitude: latitude,
+      longitude: longitude,
+      openingHours: store.openingHours,
+      phone: store.phone,
+      imageUrl: store.imageUrl,
+      isOpen: store.isOpen,
+      hasOwnDelivery: store.hasOwnDelivery,
+      allowsExternalDelivery: store.allowsExternalDelivery,
+      allowsPickup: store.allowsPickup,
+    );
+    _stores[storeId] = updated;
+    return Success(updated);
+  }
+
+  @override
   Future<Result<List<Store>, Failure>> getNearbyStores({
     required double latitude,
     required double longitude,

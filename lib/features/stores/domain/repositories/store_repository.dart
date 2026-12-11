@@ -14,4 +14,10 @@ abstract class StoreRepository {
     double radiusInKm = 10.0,
   });
   Future<Result<void, Failure>> updateStoreStatus(String storeId, bool isOpen);
+  Future<Result<Store, Failure>> updateStoreLocation({
+    required String storeId,
+    required String ownerId,
+    required double latitude,
+    required double longitude,
+  });
 }

@@ -181,6 +181,51 @@ class SupabaseStoreRepository implements StoreRepository {
     }
   }
 
+  @override
+  Future<Result<Store, Failure>> updateStoreLocation({
+    required String storeId,
+    required String ownerId,
+    required double latitude,
+    required double longitude,
+  }) async {
+    try {
+      final currentUserId = _client.auth.currentUser?.id;
+      if (currentUserId == null || currentUserId.isEmpty) {
+        return const FailureResult(
+          UnauthorizedFailure(
+            'Debes iniciar sesión para actualizar la ubicación del comercio.',
+          ),
+        );
+      }
+      if (currentUserId != ownerId) {
+        return const FailureResult(
+          UnauthorizedFailure(
+            'No tienes permiso para modificar la ubicación de otro comercio.',
+          ),
+        );
+      }
+      final data = await _client
+          .from(_table)
+          .update(
+            StoreMapper.toLocationJson(
+              latitude: latitude,
+              longitude: longitude,
+            ),
+          )
+          .eq('id', storeId)
+          .eq('owner_id', currentUserId)
+          .select()
+          .single();
+      return Success(StoreMapper.fromJson(data));
+    } on PostgrestException catch (e) {
+      return FailureResult(_mapError(e));
+    } on SocketException {
+      return const FailureResult(NetworkFailure());
+    } catch (e) {
+      return FailureResult(ServerFailure(e.toString()));
+    }
+  }
+
   // ── Utilidades ────────────────────────────────────────────────────────────
 
   List<Store> _mapList(List<dynamic> data) => data
@@ -204,6 +249,9 @@ class SupabaseStoreRepository implements StoreRepository {
     'PGRST116' => const NotFoundFailure('Comercio no encontrado.'),
     '42501' => const UnauthorizedFailure(
       'No tienes permiso para esta operación.',
+    ),
+    '22P02' => const ValidationFailure(
+      'El identificador del comercio no tiene un formato UUID válido.',
     ),
     '23505' => const BusinessRuleFailure(
       'Ya existe un comercio con ese identificador.',

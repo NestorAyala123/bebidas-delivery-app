@@ -13,6 +13,7 @@ import '../../../chat/presentation/widgets/chat_inbox_button.dart';
 import '../../../pricing/domain/entities/price_rule.dart';
 import '../../../products/application/use_cases/save_product_use_case.dart';
 import '../../../products/domain/entities/product.dart';
+import '../../../products/domain/errors/partial_product_save_failure.dart';
 import '../../../returnable_containers/domain/entities/returnable_container.dart';
 
 /// Formulario dedicado de creación y edición de producto (`STORE-03`).
@@ -44,14 +45,15 @@ class _ProductEditorPageState extends State<ProductEditorPage> {
   final _tierQuantityController = TextEditingController();
   final _tierPriceController = TextEditingController();
 
-  late final String _productId;
+  late String _productId;
+  bool _persistedInServer = false;
   bool _isAvailable = true;
   bool _isReturnable = false;
   bool _saving = false;
   String? _errorMessage;
   final List<_EditableTier> _tiers = [];
 
-  bool get _isEditing => widget.initialProduct != null;
+  bool get _isEditing => widget.initialProduct != null || _persistedInServer;
 
   SaveProductUseCase get _saveProduct =>
       widget.saveProductUseCase ?? sl.get<SaveProductUseCase>();
@@ -60,8 +62,7 @@ class _ProductEditorPageState extends State<ProductEditorPage> {
   void initState() {
     super.initState();
     final product = widget.initialProduct;
-    _productId =
-        product?.id ?? 'product-${DateTime.now().microsecondsSinceEpoch}';
+    _productId = product?.id ?? '';
 
     if (product != null) {
       _nameController.text = product.name;
@@ -248,7 +249,7 @@ class _ProductEditorPageState extends State<ProductEditorPage> {
           ? ReturnableContainer(
               id:
                   widget.initialProduct?.returnableContainer?.id ??
-                  'container-$_productId',
+                  (_isEditing ? 'container-$_productId' : ''),
               productId: _productId,
               isReturnable: true,
               depositPrice: deposit,
@@ -270,6 +271,14 @@ class _ProductEditorPageState extends State<ProductEditorPage> {
         Navigator.pop(context, true);
       },
       onFailure: (failure) {
+        if (failure is PartialProductSaveFailure) {
+          setState(() {
+            _productId = failure.createdProduct.id;
+            _persistedInServer = true;
+            _errorMessage = failure.message;
+          });
+          return;
+        }
         setState(() => _errorMessage = failure.message);
       },
     );

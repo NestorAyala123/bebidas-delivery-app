@@ -50,18 +50,29 @@ class ProductMapper {
 
   /// Payload para insertar un producto nuevo.
   /// No incluye `id` (lo genera PostgreSQL).
-  static Map<String, dynamic> toInsertJson(Product product) => {
-    _storeId: product.storeId,
-    _name: product.name.trim(),
-    _description: product.description.trim(),
-    _basePrice: product.basePrice,
-    if (product.imageUrl != null) _imageUrl: product.imageUrl,
-    _isAvailable: product.isAvailable,
-    _isReturnableContainer: product.isReturnableContainer,
-    _containerDepositPrice: product.containerDepositPrice,
-    _quantityTiers: _serializeTiers(product.quantityTiers),
-    _priceRules: _serializeRules(product.priceRules),
-  };
+  ///
+  /// Si alguna regla de precio todavía no tiene `productId` real (producto
+  /// nuevo), se envía `price_rules` vacío en el INSERT para no persistir
+  /// referencias temporales antes de obtener el UUID generado por PostgreSQL.
+  static Map<String, dynamic> toInsertJson(Product product) {
+    final hasPendingRuleReference = product.priceRules.any(
+      (r) => r.productId.trim().isEmpty,
+    );
+    return {
+      _storeId: product.storeId,
+      _name: product.name.trim(),
+      _description: product.description.trim(),
+      _basePrice: product.basePrice,
+      if (product.imageUrl != null) _imageUrl: product.imageUrl,
+      _isAvailable: product.isAvailable,
+      _isReturnableContainer: product.isReturnableContainer,
+      _containerDepositPrice: product.containerDepositPrice,
+      _quantityTiers: _serializeTiers(product.quantityTiers),
+      _priceRules: hasPendingRuleReference
+          ? const <Map<String, dynamic>>[]
+          : _serializeRules(product.priceRules),
+    };
+  }
 
   // ── Dart → Supabase (UPDATE) ──────────────────────────────────────────────
 
@@ -84,6 +95,15 @@ class ProductMapper {
   static Map<String, dynamic> toAvailabilityJson(bool isAvailable) => {
     _isAvailable: isAvailable,
   };
+
+  // ── Payload de solo reglas de precio (con UUID real) ─────────────────────
+
+  /// Serializa las reglas de precio vinculándolas al UUID real generado por
+  /// PostgreSQL tras el INSERT del producto.
+  static Map<String, dynamic> toPriceRulesJson(
+    List<PriceRule> rules, {
+    required String productId,
+  }) => {_priceRules: _serializeRules(rules, overrideProductId: productId)};
 
   // ── Conversores de JSONB ──────────────────────────────────────────────────
 
@@ -153,18 +173,20 @@ class ProductMapper {
       .toList(growable: false);
 
   /// Serializa `List<PriceRule>` al formato JSONB esperado por SQL.
-  static List<Map<String, dynamic>> _serializeRules(List<PriceRule> rules) =>
-      rules
-          .map(
-            (r) => {
-              'id': r.id,
-              'productId': r.productId,
-              'minQuantity': r.minQuantity,
-              'unitPrice': r.unitPrice,
-              'isActive': r.isActive,
-            },
-          )
-          .toList(growable: false);
+  static List<Map<String, dynamic>> _serializeRules(
+    List<PriceRule> rules, {
+    String? overrideProductId,
+  }) => rules
+      .map(
+        (r) => {
+          'id': r.id,
+          'productId': overrideProductId ?? r.productId,
+          'minQuantity': r.minQuantity,
+          'unitPrice': r.unitPrice,
+          'isActive': r.isActive,
+        },
+      )
+      .toList(growable: false);
 
   // ── Conversores de tipos primitivos ──────────────────────────────────────
 

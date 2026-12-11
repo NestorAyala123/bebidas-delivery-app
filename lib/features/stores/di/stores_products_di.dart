@@ -12,6 +12,7 @@ import '../../products/domain/repositories/product_repository.dart';
 import '../../products/infrastructure/repositories/in_memory_product_repository.dart';
 import '../../products/infrastructure/repositories/supabase_product_repository.dart';
 import '../application/use_cases/save_store_use_case.dart';
+import '../application/use_cases/update_store_location_use_case.dart';
 import '../application/use_cases/update_store_status_use_case.dart';
 import '../domain/repositories/store_repository.dart';
 import '../infrastructure/repositories/in_memory_store_repository.dart';
@@ -48,6 +49,11 @@ class StoresProductsDi implements FeatureDiModule {
     if (!locator.isRegistered<UpdateStoreStatusUseCase>()) {
       locator.registerLazySingleton(
         () => UpdateStoreStatusUseCase(locator.get<StoreRepository>()),
+      );
+    }
+    if (!locator.isRegistered<UpdateStoreLocationUseCase>()) {
+      locator.registerLazySingleton(
+        () => UpdateStoreLocationUseCase(locator.get<StoreRepository>()),
       );
     }
     if (!locator.isRegistered<SaveProductUseCase>()) {

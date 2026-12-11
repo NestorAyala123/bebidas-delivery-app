@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/errors/failures.dart';
 import '../../../../core/result/result.dart';
 import '../../domain/entities/product.dart';
+import '../../domain/errors/partial_product_save_failure.dart';
 import '../../domain/repositories/product_repository.dart';
 import '../mappers/product_mapper.dart';
 
@@ -99,9 +100,46 @@ class SupabaseProductRepository implements ProductRepository {
   @override
   Future<Result<Product, Failure>> createProduct(Product product) async {
     try {
+      final hasPendingRuleReference = product.priceRules.any(
+        (rule) => rule.productId.trim().isEmpty,
+      );
       final payload = ProductMapper.toInsertJson(product);
       final data = await _client.from(_table).insert(payload).select().single();
-      return Success(ProductMapper.fromJson(data));
+
+      final createdProduct = ProductMapper.fromJson(data);
+
+      // Si había reglas pendientes de UUID real, las vinculamos ahora con el
+      // id generado por PostgreSQL antes de devolver el producto creado.
+      if (hasPendingRuleReference && product.priceRules.isNotEmpty) {
+        final createdId = createdProduct.id;
+        try {
+          final updatedData = await _client
+              .from(_table)
+              .update(
+                ProductMapper.toPriceRulesJson(
+                  product.priceRules,
+                  productId: createdId,
+                ),
+              )
+              .eq('id', createdId)
+              .select()
+              .single();
+          return Success(ProductMapper.fromJson(updatedData));
+        } on PostgrestException catch (e) {
+          final cause = _mapError(e);
+          return FailureResult(_partialSaveFailure(createdProduct, cause));
+        } on SocketException {
+          return FailureResult(
+            _partialSaveFailure(createdProduct, const NetworkFailure()),
+          );
+        } catch (e) {
+          return FailureResult(
+            _partialSaveFailure(createdProduct, ServerFailure(e.toString())),
+          );
+        }
+      }
+
+      return Success(createdProduct);
     } on PostgrestException catch (e) {
       return FailureResult(_mapError(e));
     } on SocketException {
@@ -153,6 +191,18 @@ class SupabaseProductRepository implements ProductRepository {
 
   // ── Utilidades ────────────────────────────────────────────────────────────
 
+  PartialProductSaveFailure _partialSaveFailure(
+    Product createdProduct,
+    Failure cause,
+  ) => PartialProductSaveFailure(
+    createdProduct: createdProduct,
+    cause: cause,
+    message:
+        'El producto se creó correctamente, pero falló el guardado de las '
+        'reglas de precio (${cause.message}). Pulsa guardar nuevamente para '
+        'reintentar sin crear duplicados.',
+  );
+
   List<Product> _mapList(List<dynamic> data) => data
       .map((row) => ProductMapper.fromJson(row as Map<String, dynamic>))
       .toList(growable: false);
@@ -161,6 +211,9 @@ class SupabaseProductRepository implements ProductRepository {
     'PGRST116' => const NotFoundFailure('Producto no encontrado.'),
     '42501' => const UnauthorizedFailure(
       'No tienes permiso para esta operación.',
+    ),
+    '22P02' => const ValidationFailure(
+      'El identificador del producto no tiene un formato UUID válido.',
     ),
     '23505' => const BusinessRuleFailure(
       'Ya existe un producto con ese identificador.',

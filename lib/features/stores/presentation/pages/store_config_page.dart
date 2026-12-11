@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
+import 'package:geolocator/geolocator.dart';
+
 import '../../../../app/theme/app_colors.dart';
 import '../../../../app/theme/app_tokens.dart';
 import '../../../../app/theme/app_typography.dart';
 import '../../../../core/di/service_locator.dart';
+import '../../../../core/errors/failures.dart';
 import '../../../../core/widgets/bd_avatar.dart';
 import '../../../../core/widgets/bd_buttons.dart';
 import '../../../../core/widgets/bd_cards.dart';
@@ -14,7 +17,10 @@ import '../../../../core/widgets/bd_text_field.dart';
 import '../../../auth/presentation/state/auth_controller.dart';
 import '../../../auth/presentation/state/current_identity.dart';
 import '../../../chat/presentation/widgets/chat_inbox_button.dart';
+import '../../../location/domain/repositories/location_repository.dart';
+import '../../../location/domain/usecases/obtener_ubicacion_actual_use_case.dart';
 import '../../application/use_cases/save_store_use_case.dart';
+import '../../application/use_cases/update_store_location_use_case.dart';
 import '../../domain/entities/store.dart';
 import '../../domain/repositories/store_repository.dart';
 
@@ -23,12 +29,16 @@ class StoreConfigPage extends StatefulWidget {
   final Store? initialStore;
   final StoreRepository? storeRepository;
   final SaveStoreUseCase? saveStoreUseCase;
+  final LocationRepository? locationRepository;
+  final UpdateStoreLocationUseCase? updateStoreLocationUseCase;
 
   const StoreConfigPage({
     super.key,
     this.initialStore,
     this.storeRepository,
     this.saveStoreUseCase,
+    this.locationRepository,
+    this.updateStoreLocationUseCase,
   });
 
   @override
@@ -68,11 +78,16 @@ class _StoreConfigPageState extends State<StoreConfigPage> {
   Store? _store;
   bool _loading = true;
   bool _saving = false;
+  bool _updatingLocation = false;
   bool _isOpen = true;
   bool _hasOwnDelivery = false;
   bool _allowsExternalDelivery = true;
   bool _allowsPickup = true;
+  double? _latitude;
+  double? _longitude;
   String? _errorMessage;
+  Failure? _locationFailure;
+  String? _locationSuccessMessage;
 
   StoreRepository? get _storeRepo =>
       widget.storeRepository ??
@@ -80,6 +95,23 @@ class _StoreConfigPageState extends State<StoreConfigPage> {
 
   SaveStoreUseCase get _saveStore =>
       widget.saveStoreUseCase ?? sl.get<SaveStoreUseCase>();
+
+  LocationRepository? get _locationRepo =>
+      widget.locationRepository ??
+      (sl.isRegistered<LocationRepository>()
+          ? sl.get<LocationRepository>()
+          : null);
+
+  UpdateStoreLocationUseCase? get _updateStoreLocation {
+    if (widget.updateStoreLocationUseCase != null) {
+      return widget.updateStoreLocationUseCase;
+    }
+    if (sl.isRegistered<UpdateStoreLocationUseCase>()) {
+      return sl.get<UpdateStoreLocationUseCase>();
+    }
+    final repo = _storeRepo;
+    return repo != null ? UpdateStoreLocationUseCase(repo) : null;
+  }
 
   @override
   void initState() {
@@ -144,9 +176,227 @@ class _StoreConfigPageState extends State<StoreConfigPage> {
     _hasOwnDelivery = store.hasOwnDelivery;
     _allowsExternalDelivery = store.allowsExternalDelivery;
     _allowsPickup = store.allowsPickup;
+    _latitude = store.latitude;
+    _longitude = store.longitude;
     for (final day in _weekdays) {
       _openingHourControllers[day]!.text = store.openingHours[day] ?? '';
     }
+  }
+
+  Future<void> _updateLocationFromGps() async {
+    if (_updatingLocation) return;
+
+    final locationRepo = _locationRepo;
+    if (locationRepo == null) {
+      setState(() {
+        _locationSuccessMessage = null;
+        _locationFailure = const LocationUnavailableFailure(
+          'El servicio de ubicación GPS no está disponible en este momento.',
+        );
+      });
+      return;
+    }
+
+    setState(() {
+      _updatingLocation = true;
+      _locationFailure = null;
+      _locationSuccessMessage = null;
+    });
+
+    try {
+      final fixResult = await locationRepo.getCurrentFix();
+      if (!mounted) return;
+
+      if (fixResult.isFailure) {
+        setState(() => _locationFailure = fixResult.failureOrNull);
+        return;
+      }
+
+      final coords = fixResult.dataOrNull!.coordinates;
+      final existingStore = _store;
+
+      if (existingStore == null) {
+        setState(() {
+          _latitude = coords.latitude;
+          _longitude = coords.longitude;
+          _locationSuccessMessage =
+              'Coordenadas capturadas (${coords.latitude.toStringAsFixed(5)}, '
+              '${coords.longitude.toStringAsFixed(5)}). Guarda la configuración '
+              'para aplicarlas.';
+        });
+        return;
+      }
+
+      final updateLocation = _updateStoreLocation;
+      if (updateLocation == null) {
+        setState(() {
+          _locationFailure = const ServerFailure(
+            'No se pudo guardar la ubicación porque el repositorio no está disponible.',
+          );
+        });
+        return;
+      }
+
+      final updateResult = await updateLocation(
+        storeId: existingStore.id,
+        authenticatedUserId: _resolveOwnerId(),
+        latitude: coords.latitude,
+        longitude: coords.longitude,
+      );
+      if (!mounted) return;
+
+      updateResult.fold(
+        onSuccess: (updatedStore) {
+          setState(() {
+            _store = updatedStore;
+            _latitude = updatedStore.latitude;
+            _longitude = updatedStore.longitude;
+            _locationFailure = null;
+            _locationSuccessMessage =
+                'Ubicación GPS guardada correctamente '
+                '(${coords.latitude.toStringAsFixed(5)}, '
+                '${coords.longitude.toStringAsFixed(5)}).';
+          });
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              const SnackBar(
+                content: Text('Ubicación del comercio actualizada'),
+              ),
+            );
+        },
+        onFailure: (failure) {
+          setState(() => _locationFailure = failure);
+        },
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _locationFailure = LocationUnavailableFailure(
+          'No se pudo obtener ni guardar la ubicación: $e',
+        );
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _updatingLocation = false);
+      }
+    }
+  }
+
+  Future<void> _openLocationSettings() async {
+    try {
+      await Geolocator.openLocationSettings();
+    } catch (_) {
+      // Plataforma sin soporte para abrir ajustes.
+    }
+  }
+
+  Future<void> _openAppSettings() async {
+    try {
+      await Geolocator.openAppSettings();
+    } catch (_) {
+      // Plataforma sin soporte para abrir ajustes.
+    }
+  }
+
+  Widget _buildLocationCard() {
+    final hasCoords = _latitude != null && _longitude != null;
+    final failure = _locationFailure;
+    final isPermanentPermission = failure is PermissionPermanentlyDeniedFailure;
+    final isGpsDisabled =
+        failure is LocationUnavailableFailure &&
+        failure is! LocationTimeoutFailure;
+
+    return BdCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.my_location_outlined,
+                color: AppColors.primary,
+                size: AppSizes.iconMd,
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              Expanded(
+                child: Text(
+                  'Ubicación GPS del comercio',
+                  style: AppTypography.subtitle,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            hasCoords
+                ? 'Lat: ${_latitude!.toStringAsFixed(6)} · '
+                      'Lng: ${_longitude!.toStringAsFixed(6)}'
+                : 'Sin coordenadas GPS registradas todavía.',
+            key: const Key('store-config-gps-coords'),
+            style: hasCoords
+                ? AppTypography.bodySemibold
+                : AppTypography.helper,
+          ),
+          if (_locationSuccessMessage != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            BdFeedbackBanner(
+              key: const Key('store-config-gps-success'),
+              message: _locationSuccessMessage!,
+              tone: BdFeedbackTone.success,
+            ),
+          ],
+          if (failure != null) ...[
+            const SizedBox(height: AppSpacing.sm),
+            BdFeedbackBanner(
+              key: const Key('store-config-gps-error'),
+              message: failure.message,
+              tone: isPermanentPermission
+                  ? BdFeedbackTone.warning
+                  : BdFeedbackTone.error,
+              action: Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.xs,
+                children: [
+                  BdSecondaryButton(
+                    key: const Key('store-config-gps-retry-button'),
+                    label: 'Reintentar',
+                    icon: Icons.refresh,
+                    fullWidth: false,
+                    onPressed: _updatingLocation
+                        ? null
+                        : _updateLocationFromGps,
+                  ),
+                  if (isPermanentPermission)
+                    BdSecondaryButton(
+                      label: 'Abrir ajustes',
+                      icon: Icons.settings_outlined,
+                      fullWidth: false,
+                      onPressed: _openAppSettings,
+                    )
+                  else if (isGpsDisabled)
+                    BdSecondaryButton(
+                      label: 'Activar GPS',
+                      icon: Icons.gps_fixed,
+                      fullWidth: false,
+                      onPressed: _openLocationSettings,
+                    ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: AppSpacing.md),
+          BdSecondaryButton(
+            key: const Key('store-config-gps-button'),
+            label: _updatingLocation
+                ? 'Obteniendo ubicación...'
+                : 'Usar mi ubicación actual',
+            icon: _updatingLocation ? Icons.hourglass_top : Icons.gps_fixed,
+            onPressed: _updatingLocation ? null : _updateLocationFromGps,
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _save() async {
@@ -168,8 +418,8 @@ class _StoreConfigPageState extends State<StoreConfigPage> {
       imageUrl: _imageController.text.trim().isEmpty
           ? null
           : _imageController.text.trim(),
-      latitude: _store?.latitude,
-      longitude: _store?.longitude,
+      latitude: _latitude,
+      longitude: _longitude,
       isOpen: _isOpen,
       hasOwnDelivery: _hasOwnDelivery,
       allowsExternalDelivery: _allowsExternalDelivery,
@@ -371,6 +621,8 @@ class _StoreConfigPageState extends State<StoreConfigPage> {
                             ],
                           ),
                         ),
+                        const SizedBox(height: AppSpacing.md),
+                        _buildLocationCard(),
                         const SizedBox(height: AppSpacing.md),
                         BdCard(
                           child: Column(

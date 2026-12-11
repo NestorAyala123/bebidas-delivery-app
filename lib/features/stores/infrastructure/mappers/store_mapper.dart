@@ -93,6 +93,12 @@ class StoreMapper {
   /// Payload mínimo para actualizar únicamente `is_open`.
   static Map<String, dynamic> toStatusJson(bool isOpen) => {_isOpen: isOpen};
 
+  /// Payload mínimo para actualizar únicamente `latitude` y `longitude`.
+  static Map<String, dynamic> toLocationJson({
+    required double latitude,
+    required double longitude,
+  }) => {_latitude: latitude, _longitude: longitude};
+
   // ── Conversores privados ──────────────────────────────────────────────────
 
   /// Convierte el JSONB `opening_hours` de Supabase a `Map<String, String>`.
